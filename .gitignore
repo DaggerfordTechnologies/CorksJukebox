@@ -1,0 +1,8 @@
+# Personal music files (keep only the placeholder files)
+Sounds/**
+!Sounds/*/
+!Sounds/PUT_MP3_AND_WAV_FILES_HERE.txt
+!Sounds/Warmode/.gitkeep
+*.mp3
+*.wav
+*.ogg
