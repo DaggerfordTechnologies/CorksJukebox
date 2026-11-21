@@ -91,6 +91,10 @@ Type `/jb`, or click the drum button on the minimap, to show or hide the window.
 
 ### Player tab
 
+<p>
+  <img src="Main.png" alt="Corks' Jukebox" height="300">
+</p>
+
 | Control | What it does |
 | --- | --- |
 | Badge | Shows what's playing: **AMBIENT**, **DUNGEON**, **COMBAT**, **ELITE**, **BOSS**, or **OFF**. |
@@ -102,6 +106,10 @@ Type `/jb`, or click the drum button on the minimap, to show or hide the window.
 | **–** (top right) | Switch to the mini player. |
 
 ### Settings tab
+
+<p>
+  <img src="Settings.png" alt="Corks' Jukebox Settings" height="300">
+</p>
 
 | Control | What it does |
 | --- | --- |
@@ -118,6 +126,10 @@ Type `/jb`, or click the drum button on the minimap, to show or hide the window.
 Combat, Elite and Boss show how many songs their folder has, and are greyed out when it's empty. While **Playlist** is set to Dungeon, all three are locked: Combat and Elite show "Off in Dungeon mode", Boss shows "On in Dungeon mode" (see **Dungeon mode: boss music only** below).
 
 ### Mini player
+
+<p>
+  <img src="Minimized.png" alt="Corks' Jukebox minimized" height="300">
+</p>
 
 A small bar with the badge, the song title, previous, Play/Stop and next, and a thin progress line. Drag it anywhere. Its **+** button opens the full window. Type `/jb mini`, right-click the minimap button, or click **–** in the window to switch to it.
 
