@@ -1,3 +1,10 @@
-Put your .mp3 and .wav files in this folder (subfolders are fine).
-Combat music goes in the Warmode folder: a random one plays when you enter combat.
+Put your .mp3 and .wav files in the folders inside this one:
+
+AmbianceMode - your normal playlist.
+DungeonMode  - replaces the normal playlist while you're in a dungeon or raid.
+CombatMode   - a random one plays when you enter combat.
+EliteMode    - a random one plays while an elite is engaged.
+BossMode     - a random one plays while a boss is engaged.
+
+Songs placed directly in this folder are not played.
 Then run UpdatePlaylist.bat in the Jukebox folder and restart the game.

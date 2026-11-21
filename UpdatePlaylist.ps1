@@ -5,7 +5,7 @@ $root   = Split-Path -Parent $MyInvocation.MyCommand.Path
 $sounds = Join-Path $root 'Sounds'
 $out    = Join-Path $root 'Playlist.lua'
 
-foreach ($dir in $sounds, (Join-Path $sounds 'Warmode')) {
+foreach ($dir in $sounds, (Join-Path $sounds 'AmbianceMode'), (Join-Path $sounds 'DungeonMode'), (Join-Path $sounds 'CombatMode'), (Join-Path $sounds 'EliteMode'), (Join-Path $sounds 'BossMode')) {
     if (-not (Test-Path $dir)) { New-Item -ItemType Directory $dir | Out-Null }
 }
 
