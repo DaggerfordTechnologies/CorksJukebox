@@ -18,6 +18,15 @@ $root      = Split-Path -Parent $MyInvocation.MyCommand.Path
 $sounds    = Join-Path $root 'Sounds'
 $originals = Join-Path $root 'Originals'
 $manifest  = Join-Path $originals 'normalized.json'
+$settingsFile = Join-Path $originals 'settings.json'
+
+# -Target and -CombatBoost are remembered: a later run without them (for example from AddSongs.bat)
+# keeps the last level used instead of going back to the defaults.
+if (Test-Path -LiteralPath $settingsFile) {
+    $saved = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json
+    if (-not $PSBoundParameters.ContainsKey('Target') -and $null -ne $saved.target) { $Target = [double]$saved.target }
+    if (-not $PSBoundParameters.ContainsKey('CombatBoost') -and $null -ne $saved.combatBoost) { $CombatBoost = [double]$saved.combatBoost }
+}
 $modeFolders   = 'AmbianceMode', 'DungeonMode', 'CombatMode', 'EliteMode', 'BossMode'
 $combatFolders = 'CombatMode', 'EliteMode', 'BossMode'
 $playable      = '.mp3', '.wav', '.ogg'
@@ -164,6 +173,8 @@ if (-not (Test-Path -LiteralPath $originals)) { New-Item -ItemType Directory -Pa
 $ordered = [ordered]@{}
 foreach ($key in ($done.Keys | Sort-Object)) { $ordered[$key] = $done[$key] }
 [IO.File]::WriteAllText($manifest, ($ordered | ConvertTo-Json -Depth 3), (New-Object Text.UTF8Encoding $false))
+[IO.File]::WriteAllText($settingsFile, (@{ target = $Target; combatBoost = $CombatBoost } | ConvertTo-Json),
+    (New-Object Text.UTF8Encoding $false))
 
 Write-Host ""
 Write-Host ("Done: {0} adjusted, {1} already done, {2} left unchanged." -f $changed, $skipped, $failed)

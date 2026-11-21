@@ -37,6 +37,33 @@ WoW plays `.mp3`, `.ogg` and `.wav` files only. Songs in other formats, such as 
 > Song lengths matter. Jukebox uses them to know when a song has finished and to move on to the next one.
 > If you edit `Playlist.lua` by hand, include `length = <seconds>` for each song.
 
+### Adding songs from any folder
+
+WoW can only play songs inside its own folder, so Jukebox can't play straight from your music library. **`AddSongs.bat`** copies them in for you. Double-click it to open the **Add Songs** window:
+
+1. **Browse...** to a folder of songs (subfolders are included).
+2. Choose the **Playlist**: Ambient, Dungeon, Combat, Elite or Boss.
+3. Leave **Keep in sync** ticked to have the folder remembered.
+4. Click **Add Songs**.
+
+It copies the songs into `Sounds\<playlist folder>\<your folder's name>\`, leaving your own folder untouched. On the way it:
+
+- converts songs WoW can't play (`.wma`, `.m4a`, `.flac` and similar) to `.mp3`;
+- makes the new songs equally loud, if that box is ticked;
+- updates `Playlist.lua`.
+
+Restart the game afterwards.
+
+**Folders kept in sync** are listed in the window. **Sync all** copies any songs you've added to those folders since. It never deletes anything from Jukebox, and a song you've removed from Jukebox yourself isn't copied back. **Stop syncing** forgets the selected folder; songs already added stay. Converting and volume matching need ffmpeg (see below).
+
+It also works from a command prompt in the `Jukebox` folder:
+
+| Command | What it does |
+| --- | --- |
+| `AddSongs.bat -Folder "D:\Music\Calm" -Playlist Ambient` | Add a folder and keep it in sync. Add `-NoSync` for a one-off copy. |
+| `AddSongs.bat -SyncAll` | Copy new songs from every folder kept in sync. |
+| `-NoNormalize` | With either: don't make the new songs equally loud. |
+
 ### Making songs equally loud
 
 Songs from different sources can differ a lot in loudness, and WoW has no per-song volume. Double-click **`NormalizeSongs.bat`** to adjust the song files themselves so they all sound equally loud. Do this after adding songs, then restart the game.
@@ -45,6 +72,7 @@ Songs from different sources can differ a lot in loudness, and WoW has no per-so
 - Each song is measured, then adjusted to **−16 LUFS**, a common level for streaming music. Loudness is matched to how loud a song sounds, not to its peaks.
 - The untouched originals go in `Jukebox\Originals`, so nothing is lost.
 - Songs already done are skipped, so re-running it only handles new or replaced songs. It updates `Playlist.lua` at the end.
+- `-Target` and `-CombatBoost` are remembered, so later runs (including from `AddSongs.bat`) keep the same level.
 - Each song is re-encoded once at 192 kbps. That takes about 10–20 seconds per song.
 
 You can add options by running it from a command prompt in the `Jukebox` folder:
@@ -304,6 +332,9 @@ Dungeon bosses that don't start an encounter, and aren't world bosses, are treat
 | `UpdatePlaylist.ps1` | The script the `.bat` runs. |
 | `NormalizeSongs.bat` | Double-click to make all songs equally loud (needs ffmpeg). |
 | `NormalizeSongs.ps1` | The script that `.bat` runs. |
+| `AddSongs.bat` | Double-click to copy songs in from any folder, and keep folders in sync. |
+| `AddSongs.ps1` | The script that `.bat` runs. |
+| `Sources.json` | The folders `AddSongs.bat` keeps in sync. |
 | `Originals\` | Untouched copies of your songs, made by `NormalizeSongs.bat`. |
 | `Sounds\` | Holds the folders below. Songs placed directly here are not played. |
 | `Sounds\AmbianceMode\` | Your normal playlist. |
