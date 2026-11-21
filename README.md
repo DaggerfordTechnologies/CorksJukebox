@@ -1,7 +1,8 @@
 # Jukebox
 
 Plays your own `.mp3` and `.wav` files inside World of Warcraft, with shuffle and loop.
-It can also switch to combat music from a separate **Warmode** folder whenever you enter combat.
+Your normal playlist comes from an **AmbianceMode** folder, and a **DungeonMode** folder can replace it inside dungeons and raids.
+It can also switch to combat music from a separate **CombatMode** folder whenever you enter combat, to elite music from an **EliteMode** folder while an elite is engaged, and to boss music from a **BossMode** folder while a boss is engaged.
 
 ## Installing
 
@@ -12,8 +13,18 @@ It can also switch to combat music from a separate **Warmode** folder whenever y
 
 WoW addons can't look inside folders or tell how long a song is. The included script does that for them.
 
-1. Put your songs in `Jukebox\Sounds\`. Subfolders are fine.
-2. Put combat songs in `Jukebox\Sounds\Warmode\`.
+1. Put your songs in the folders inside `Jukebox\Sounds\`:
+
+   | Folder | Plays |
+   | --- | --- |
+   | `AmbianceMode` | Your normal playlist. |
+   | `DungeonMode` | Replaces the normal playlist while you're in a dungeon or raid. |
+   | `CombatMode` | A random song when you enter combat. |
+   | `EliteMode` | A random song while an elite is engaged. |
+   | `BossMode` | A random song while a boss is engaged. |
+
+   Subfolders inside these are fine. Songs placed directly in `Sounds\`, or in any other folder, are not played. Jukebox tells you at login if it finds any.
+2. Leave any folder empty if you don't want that kind of music.
 3. Double-click **`UpdatePlaylist.bat`** in the `Jukebox` folder. It writes `Playlist.lua`, which lists every song and its length.
 4. **Restart the game.** A `/reload` is not enough: WoW only notices new sound files when it starts.
 
@@ -31,17 +42,19 @@ Type `/jb` to show or hide it. You can drag it anywhere, and Escape closes it.
 | **\|<** / **>\|** | Previous / next song. During combat they pick another random combat song. |
 | **Play** | Starts the playlist. |
 | **Stop** | Stops everything, including combat music. |
-| Track list | Click a song to play it. The song playing now is shown in green. |
+| Track list | The songs in the playlist in use (AmbianceMode, or DungeonMode in a dungeon). Click a song to play it. The song playing now is shown in green. |
 | **Shuffle** | Plays every song once in random order, then reshuffles. The same song never plays twice in a row. |
 | **Loop** | **Off:** stop after the last song. **All:** repeat the playlist. **One:** repeat the current song. |
-| **Channel** | Which WoW volume slider controls your playlist: Music, SFX, Ambience or Dialog. Default is **Ambience**. Master is not offered, because Jukebox fades and mutes by moving a channel's volume, and doing that to Master would affect every game sound. |
-| **Mute game music** | Turns off WoW's own music while a Jukebox song plays, and turns it back on when Jukebox stops. If another addon (such as DBM) turns music back on mid-song, Jukebox turns it off again. Greyed out when the playlist or combat songs are on the **Music** channel, because it would mute your songs too. |
 | **Play on login** | Starts the playlist automatically when you log in. |
-| **Fade out** | How long combat music takes to fade out after combat: Off, 1, 2, 3, 5 or 8 seconds. Default is 3. |
-| **Fade in** | How long each combat song takes to fade in from near silent: Off, 1, 2, 3, 5 or 8 seconds. Default is 2. |
-| **Combat** | Which channel combat songs play on: **Auto**, Music, SFX, Ambience or Dialog. Default is Auto (see below). |
-| **Combat music** | Plays a random song from `Sounds\Warmode` when you enter combat. |
-| **Keep song playing** | Your playlist song keeps running silently during combat and fades back in afterwards, instead of restarting. Greyed out when the playlist and combat songs are on the same channel, because one can't be muted without the other. |
+| **Fade out** | How long the old music takes to fade out whenever the music switches (see **Fading between music** below): Off, 1, 2, 3, 5 or 8 seconds. Default is 3. |
+| **Fade in** | How long the new music takes to fade in from near silent whenever the music switches: Off, 1, 2, 3, 5 or 8 seconds. Default is 2. |
+| **Combat music** | Plays a random song from `Sounds\CombatMode` when you enter combat. |
+| **Boss music** | Plays a random song from `Sounds\BossMode` while a boss is engaged. See **How boss and elite music works** below. |
+| **Elite music** | Plays a random song from `Sounds\EliteMode` while an elite or rare elite is engaged. |
+| **Playlist** | Click to cycle **Off → Ambient → Dungeon**. Ambient plays `Sounds\AmbianceMode`, Dungeon plays `Sounds\DungeonMode`, and Off plays no background playlist. It switches by itself when you enter or leave a dungeon or raid. Unless it's Off, WoW's own music is turned off. See **Ambiance and dungeon playlists** below. |
+| **Keep song playing** | Your playlist song keeps running silently during combat and fades back in afterwards, instead of restarting. |
+
+The AmbianceMode and DungeonMode playlists always play on WoW's **Ambience** channel, so the **Ambient Sounds** volume slider in WoW's Sound settings sets how loud they are.
 
 All settings are saved per account and kept between sessions.
 
@@ -57,81 +70,168 @@ All settings are saved per account and kept between sessions.
 | `/jb stop` | Stop all music. |
 | `/jb next` | Next song (another combat song during combat). |
 | `/jb prev` | Previous song (another combat song during combat). |
-| `/jb list` | List all songs with their numbers and lengths, then the combat songs. |
+| `/jb list` | List the songs in the playlist in use, with their numbers and lengths, then the other playlist and the combat, elite and boss songs. |
 | `/jb shuffle [on\|off]` | Turn shuffle on or off. Without on/off it toggles. |
 | `/jb loop [off\|all\|one]` | Set the loop mode. Without a value it cycles through them. |
-| `/jb channel [Music\|Music\|SFX\|Ambience\|Dialog]` | Choose the playlist's sound channel. Without a value it cycles. |
-| `/jb mutemusic [on\|off]` | Mute WoW's own music while your songs play. |
-| `/jb warmode [on\|off]` | Turn combat music on or off. |
+| `/jb playlist [off\|ambient\|dungeon]` | Set the **Playlist** button. Without a value it cycles, like clicking the button. |
+| `/jb combatmode [on\|off]` | Turn combat music on or off. |
+| `/jb elitemode [on\|off]` | Turn elite music on or off. |
+| `/jb bossmode [on\|off]` | Turn boss music on or off. |
 | `/jb keep [on\|off]` | Keep the playlist song playing muted during combat. |
-| `/jb fade <seconds>` | Combat music fade-out time, 0 to 30 seconds. `0` turns fading off. |
-| `/jb fadein <seconds>` | Combat music fade-in time, 0 to 30 seconds. `0` starts combat songs at full volume. |
-| `/jb warchannel [Auto\|Music\|SFX\|Ambience\|Dialog]` | Choose the combat songs' channel. Without a value it cycles. |
+| `/jb fade <seconds>` | Fade-out time, 0 to 30 seconds. `0` stops the old music at once. |
+| `/jb fadein <seconds>` | Fade-in time, 0 to 30 seconds. `0` starts the new music at full volume. |
 | `/jb debug [on\|off]` | Print what Jukebox is doing in chat, for troubleshooting. |
 | `/jb help` | Show the command list in chat. |
 
+## Ambiance and dungeon playlists
+
+The **Playlist** button (or `/jb playlist`) picks which songs play in the background. Each click moves it to the next setting:
+
+| Button | Background playlist |
+| --- | --- |
+| **Off** | None. **Play** does nothing. Combat, elite and boss music still play. |
+| **Ambient** | `Sounds\AmbianceMode` |
+| **Dungeon** | `Sounds\DungeonMode` |
+
+The button follows you when you enter or leave an instance:
+
+- Entering a dungeon or raid sets it to **Dungeon**, as long as `Sounds\DungeonMode` has songs.
+- Leaving sets it back to **Ambient**. Battlegrounds and arenas count as outside.
+- A click overrides it until the next time you enter or leave a dungeon or raid.
+- **Off** stays Off everywhere.
+
+### WoW's own music
+
+While the button is Ambient or Dungeon, Jukebox turns WoW's own music off, even when nothing is playing. If another addon (such as DBM) turns it back on, Jukebox turns it off again. When you set the button to Off, WoW's music comes back, but only if it was on before Jukebox turned it off. Logging out also gives it back, and logging in turns it off again.
+
+Combat songs can't use the Music channel, because Jukebox keeps that channel off.
+
+### Zoning
+
+- If a song is playing when you zone in or out, the old song fades out and the other playlist then fades in, starting from its first song (a random one with **Shuffle** on).
+- If Jukebox is stopped, it stays stopped. The track list and **Play** switch to the other playlist.
+- Both playlists play on the Ambience channel. Shuffle, Loop and **Keep song playing** work the same for both.
+- Combat, elite and boss music play over either playlist in the same way.
+
+## Fading between music
+
+Every time the music switches, the old music fades out over the **Fade out** time and the new music fades in over the **Fade in** time:
+
+| Switch | Channels | How it fades |
+| --- | --- | --- |
+| Playlist → combat, elite or boss music | Ambient Sounds → Effects | Crossfade: both at once |
+| Combat, elite or boss music → playlist | Effects → Ambient Sounds | Crossfade: both at once |
+| Combat → elite → boss music | Effects → Effects | The old song fades out, then the new one fades in |
+| Ambient ↔ Dungeon (zoning or the **Playlist** button) | Ambient Sounds → Ambient Sounds | The old song fades out, then the new one fades in |
+| Playlist → Off | Ambient Sounds | The song fades out |
+| Picking a playlist song during combat | Effects → Ambient Sounds | Crossfade |
+
+Songs on the same channel can't crossfade, because fading in works by turning the channel's volume up from near silent. That would cut off the old song while it's still fading out, so the new song waits until the old one has finished. With the defaults, that switch takes 5 seconds: 3 to fade out and 2 to fade in.
+
+Set both to Off for instant switches.
+
 ## How combat music works
 
-When you enter combat with **Combat music** on and at least one song in `Sounds\Warmode`:
+When you enter combat with **Combat music** on and at least one song in `Sounds\CombatMode`:
 
-1. A random combat song starts on the combat channel (see **Choosing the combat channel** below). With **Fade in** on, that channel's volume rises from near silent to your setting over the fade-in time.
-2. Your playlist song keeps playing, but the Ambience volume fades almost to silent (1%) over 1 second, so you can't hear it under the combat music.
+1. A random combat song starts on the **Effects** (SFX) channel. With **Fade in** on, the Effects volume rises from near silent to your setting over the fade-in time.
+2. Your playlist song keeps playing, but the Ambience volume fades almost to silent (1%) over the fade-out time, so you can't hear it under the combat music.
 3. If a fight outlasts the combat song, another random combat song follows. The same one never plays twice in a row. Each new combat song fades in the same way.
 4. When combat ends, Jukebox waits **3 seconds**. If you start another fight in that time, the combat song simply carries on.
-5. The combat song then fades out while the Ambience volume rises back to your setting over the same time. You rejoin your playlist song wherever it has got to.
+5. The combat song then fades out over the fade-out time while the Ambience volume rises back to your setting over the fade-in time. You rejoin your playlist song wherever it has got to.
 6. Once the volume is back, Jukebox checks your song is still playing. If the game stopped it while it was muted, Jukebox starts it again from the beginning.
 
 If you weren't playing anything before the fight, the combat song just fades to silence.
 
-### Choosing the combat channel
+### Channels
 
-The **Combat** button (or `/jb warchannel`) picks the channel combat songs play on. That channel's volume slider then sets how loud combat music is.
+Jukebox uses two fixed channels, each set by its own volume slider in WoW's Sound settings:
 
-| Combat channel | What happens |
-| --- | --- |
-| **Auto** (default) | **Dialog**, or **Ambience** if your playlist is on Dialog. |
-| **Music** | Works, but **Mute game music** can't be used: it turns off the whole Music channel, which would silence combat songs too. |
-| **SFX** | Works, but spell and combat sound effects are also quiet while each combat song fades in. |
-| **Ambience** or **Dialog** | Works. The game's own sounds on that channel are quiet while each combat song fades in. |
+| Music | Channel | Volume slider |
+| --- | --- | --- |
+| AmbianceMode and DungeonMode playlists | Ambience | **Ambient Sounds** |
+| CombatMode, EliteMode and BossMode songs | SFX | **Effects** |
 
-If the combat channel is the same as the playlist's channel, Jukebox can't mute one without the other. It falls back to restarting your song after combat (next section).
+Because they're on different channels, your playlist song can be muted on its own during combat and pick up where it left off afterwards.
 
-### If the playlist can't be muted on its own
+### With Keep song playing off
 
-The trick above relies on turning the playlist's channel down while combat music plays on a different one. That can't work if your playlist is on the same channel as combat songs, so in that case Jukebox instead:
+With **Keep song playing** turned off, Jukebox instead:
 
-- stops your playlist song when combat starts, and
-- after combat, fades the combat song out and starts your playlist song again **from the beginning**.
-
-The same happens if **Keep song playing** is turned off.
+- fades your playlist song out and stops it when combat starts, and
+- after combat, fades the combat song out, then fades your playlist song in again **from the beginning**.
 
 ### Things to know
 
-- With the playlist on Ambience, the **Ambience volume slider** in WoW's Sound settings sets how loud your playlist is.
-- With the combat channel on Auto, the **Dialog volume slider** sets how loud combat music is. NPC voices and boss yells are also quiet for the first moments of each combat song.
+- The **Ambient Sounds** volume slider in WoW's Sound settings sets how loud your playlist is.
+- The **Effects** volume slider sets how loud combat, elite and boss music is. It also sets how loud spell and combat sound effects are, so the two can't be balanced separately.
+- With **Fade in** on, spell and combat sound effects are also quiet for the first moments of each combat song, because the fade moves the Effects volume. In the same way, the game's own ambient sounds are quiet while a playlist song fades in.
 - WoW's own ambient sounds (wind, birds and so on) are also silent during combat.
 - Jukebox saves your original volume and puts it back if you log out mid-fight, or the next time you log in if the game crashed.
-- In Classic, nearly every fight puts you in combat, so expect the music to switch often while questing. Use `/jb warmode off` to turn it off.
+- After a `/reload`, the playlist song carries on and Jukebox takes control of it again, so **Stop**, **Next** and the track list keep working. A combat, elite or boss song is replaced by a fresh one if you're still in combat. A song that was waiting to fade in starts after the reload.
+- In Classic, nearly every fight puts you in combat, so expect the music to switch often while questing. Use `/jb combatmode off` to turn it off.
+
+## How boss and elite music works
+
+Elite and boss music work just like combat music: the same channel, fade in, fade out and muting of your playlist. Each needs its option on and at least one song in its folder. When more than one fits, the highest wins:
+
+1. **Boss music** (`Sounds\BossMode`)
+2. **Elite music** (`Sounds\EliteMode`)
+3. **Combat music** (`Sounds\CombatMode`)
+
+A fight only ever moves up this list. If an elite joins an ordinary fight, the combat song fades out and then an elite song fades in. If a boss then joins, a boss song takes over the same way. Once the elite or boss dies, its music keeps playing until combat ends.
+
+### Elites
+
+An elite counts as engaged when a hostile **elite** or **rare elite** that is in combat is your target, focus, mouseover, your target's target, your pet's target, a party member's target, or has a visible nameplate. Elites that haven't been pulled don't count.
+
+Nearly every enemy in a dungeon is elite, so with elite music on, dungeon trash gets elite music.
+
+### Bosses
+
+A boss counts as engaged when any of these is true:
+
+- the game has started a boss encounter (the same signal DBM uses for dungeon and raid bosses),
+- the game shows boss unit frames (`boss1` to `boss5`),
+- a hostile **world boss** in combat is your target, focus, mouseover, your target's target, your pet's target, a party member's target, or has a visible nameplate.
+
+During a boss encounter, boss music keeps playing until the encounter ends, even if you drop out of combat for a moment (for example, Feign Death).
+
+Dungeon bosses that don't start an encounter, and aren't world bosses, are treated as elites.
+
+### Picking what gets music
+
+- Music only for bosses: turn **Combat music** and **Elite music** off.
+- Music only for elites and bosses: turn **Combat music** off.
+- With **Elite music** off, elites get ordinary combat music.
+
+`/jb debug on` prints "elite engaged" or "boss engaged" with the reason when that music starts.
 
 ## Limitations
 
 - **No pause or seeking.** WoW can only start and stop a sound, so **Stop** followed by **Play** starts the song over.
 - **No per-song volume.** Volume is controlled by the channel's slider in WoW's Sound settings.
-- **No fade-in when starting a song by hand.** Fading in only happens after combat, because it works by moving the channel's volume slider.
+- **No fade when starting or stopping by hand.** **Play** starts at full volume and **Stop** fades over half a second. Moving to the next song in a playlist doesn't fade either. The fade settings apply when the music switches between playlists, combat, elite and boss music.
 - **New files need a game restart**, plus a run of `UpdatePlaylist.bat`.
 
 ## Troubleshooting
 
 | Problem | Fix |
 | --- | --- |
-| "Playlist is empty" | Put songs in `Sounds\`, run `UpdatePlaylist.bat`, then restart the game. |
-| "Can't play …" | Check the file is still there and that the chosen channel (and Master) isn't muted or disabled in WoW's Sound settings. |
+| "Playlist is empty" | Put songs in `Sounds\AmbianceMode\` (or `Sounds\DungeonMode\` for the dungeon playlist), run `UpdatePlaylist.bat`, then restart the game. |
+| "… isn't in a mode folder and won't play" | Songs directly in `Sounds\` or in another folder are no longer played. Move them to `Sounds\AmbianceMode\`, run `UpdatePlaylist.bat`, then restart the game. |
+| Dungeon playlist doesn't play | Check `Sounds\DungeonMode` has songs, `UpdatePlaylist.bat` was run, and the **Playlist** button isn't Off. `/jb debug on` prints "playlist: ambiance -> dungeon" when it switches. |
+| "Can't play …" | Check the file is still there and that Ambient Sounds (playlists) or Effects (combat, elite and boss songs), and Master, aren't muted or disabled in WoW's Sound settings. |
 | "Tracks stop right after they start" | Usually new files the game hasn't seen yet. Restart the game. Otherwise the sound channel is muted. |
 | Songs don't move on to the next one | The song has no length. Run `UpdatePlaylist.bat` again. |
-| WoW music still plays | Check a Jukebox song is actually playing (the option does nothing when Jukebox is stopped) and that **Channel** is not set to Music. `/jb debug on` shows when game music is turned off and on. |
+| WoW music still plays | Check the **Playlist** button isn't Off. `/jb debug on` shows when game music is turned off and on. |
+| WoW music doesn't come back | Set the **Playlist** button to Off. If it's still off, it was off before Jukebox muted it: turn it on in WoW's Sound settings. |
+| Nothing plays when I press Play | The **Playlist** button is Off. Click it to choose Ambient or Dungeon. |
 | Music stops and restarts when you click outside the game window | Turn on **Sound in Background** in WoW's audio settings. With it off, the game silences everything when it loses focus, and Jukebox thinks the song has finished. |
-| Playlist is too quiet | Raise the **Ambience** volume slider, or pick another channel with `/jb channel`. |
-| No combat music | Check `Sounds\Warmode` has songs, `UpdatePlaylist.bat` was run, and `/jb warmode on`. `/jb list` shows the combat songs it found. |
+| Playlist is too quiet | Raise the **Ambient Sounds** volume slider in WoW's Sound settings. |
+| No combat music | Check `Sounds\CombatMode` has songs, `UpdatePlaylist.bat` was run, and `/jb combatmode on`. `/jb list` shows the combat songs it found. |
+| No elite music | Check `Sounds\EliteMode` has songs, `UpdatePlaylist.bat` was run, and `/jb elitemode on`. Turn on `/jb debug on`: an "elite engaged" line means Jukebox saw the elite. |
+| No boss music | Check `Sounds\BossMode` has songs, `UpdatePlaylist.bat` was run, and `/jb bossmode on`. Turn on `/jb debug on`: a "boss engaged" line means Jukebox saw the boss. |
 | Ambient sounds stayed silent | Log out and back in; Jukebox restores the saved volume. Or reset the Ambience slider by hand. |
 | Playlist song doesn't come back after combat | Type `/jb debug on`, get into and out of a fight, and look at the grey "Jukebox debug" lines in chat. They show whether the song was still playing and what happened to the volume. Turn them off with `/jb debug off`. |
 
@@ -144,5 +244,9 @@ The same happens if **Keep song playing** is turned off.
 | `Playlist.lua` | The song list. Written by `UpdatePlaylist.bat`, and can be edited by hand. |
 | `UpdatePlaylist.bat` | Double-click to rebuild `Playlist.lua`. |
 | `UpdatePlaylist.ps1` | The script the `.bat` runs. |
-| `Sounds\` | Your songs. |
-| `Sounds\Warmode\` | Your combat songs. |
+| `Sounds\` | Holds the folders below. Songs placed directly here are not played. |
+| `Sounds\AmbianceMode\` | Your normal playlist. |
+| `Sounds\DungeonMode\` | Your dungeon and raid playlist. |
+| `Sounds\CombatMode\` | Your combat songs. |
+| `Sounds\EliteMode\` | Your elite songs. |
+| `Sounds\BossMode\` | Your boss songs. |
