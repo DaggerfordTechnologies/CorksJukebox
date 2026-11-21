@@ -37,6 +37,26 @@ WoW plays `.mp3`, `.ogg` and `.wav` files only. Songs in other formats, such as 
 > Song lengths matter. Jukebox uses them to know when a song has finished and to move on to the next one.
 > If you edit `Playlist.lua` by hand, include `length = <seconds>` for each song.
 
+### Making songs equally loud
+
+Songs from different sources can differ a lot in loudness, and WoW has no per-song volume. Double-click **`NormalizeSongs.bat`** to adjust the song files themselves so they all sound equally loud. Do this after adding songs, then restart the game.
+
+- It needs **ffmpeg**, a free tool. Install it once with `winget install Gyan.FFmpeg` in a command prompt.
+- Each song is measured, then adjusted to **−16 LUFS**, a common level for streaming music. Loudness is matched to how loud a song sounds, not to its peaks.
+- The untouched originals go in `Jukebox\Originals`, so nothing is lost.
+- Songs already done are skipped, so re-running it only handles new or replaced songs. It updates `Playlist.lua` at the end.
+- Each song is re-encoded once at 192 kbps. That takes about 10–20 seconds per song.
+
+You can add options by running it from a command prompt in the `Jukebox` folder:
+
+| Command | What it does |
+| --- | --- |
+| `NormalizeSongs.bat -Target -14` | Everything louder (closer to 0 is louder). It always starts again from the originals. |
+| `NormalizeSongs.bat -CombatBoost 2` | Combat, elite and boss songs 2 dB louder than the playlists. |
+| `NormalizeSongs.bat -Force` | Redo every song, even ones already done. |
+
+Songs that were much louder than the rest will now be quieter. If everything sounds too quiet, raise the **Ambient Sounds** and **Effects** sliders, or use `-Target -14`.
+
 ## The window
 
 Type `/jb`, or click the drum button on the minimap, to show or hide the window. You can drag it anywhere, and Escape closes it. It has two tabs along the bottom.
@@ -282,6 +302,9 @@ Dungeon bosses that don't start an encounter, and aren't world bosses, are treat
 | `Playlist.lua` | The song list. Written by `UpdatePlaylist.bat`, and can be edited by hand. |
 | `UpdatePlaylist.bat` | Double-click to rebuild `Playlist.lua`. |
 | `UpdatePlaylist.ps1` | The script the `.bat` runs. |
+| `NormalizeSongs.bat` | Double-click to make all songs equally loud (needs ffmpeg). |
+| `NormalizeSongs.ps1` | The script that `.bat` runs. |
+| `Originals\` | Untouched copies of your songs, made by `NormalizeSongs.bat`. |
 | `Sounds\` | Holds the folders below. Songs placed directly here are not played. |
 | `Sounds\AmbianceMode\` | Your normal playlist. |
 | `Sounds\DungeonMode\` | Your dungeon and raid playlist. |

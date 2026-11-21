@@ -29,7 +29,7 @@ $playable   = '.mp3', '.wav', '.ogg'
 $otherAudio = '.wma', '.m4a', '.aac', '.flac', '.opus', '.aif', '.aiff', '.mp4', '.mid', '.midi'
 $modeFolders = 'AmbianceMode', 'DungeonMode', 'CombatMode', 'EliteMode', 'BossMode'
 
-$all   = Get-ChildItem -Path $sounds -Recurse -File
+$all   = Get-ChildItem -Path $sounds -Recurse -File | Where-Object { -not $_.Name.StartsWith('.normalizing') }
 $files = $all | Where-Object { $_.Extension -in $playable } | Sort-Object FullName
 # (a file that already has a playable copy beside it, e.g. song.wma next to song.mp3, isn't reported)
 $cannotPlay = $all | Where-Object {
