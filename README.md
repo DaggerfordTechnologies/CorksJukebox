@@ -92,7 +92,7 @@ Type `/jb`, or click the drum button on the minimap, to show or hide the window.
 ### Player tab
 
 <p>
-  <img src="Main.png" alt="Corks' Jukebox" height="300">
+  <img src="Main.png" alt="Corks' Jukebox" height="500">
 </p>
 
 | Control | What it does |
@@ -108,7 +108,7 @@ Type `/jb`, or click the drum button on the minimap, to show or hide the window.
 ### Settings tab
 
 <p>
-  <img src="Settings.png" alt="Corks' Jukebox Settings" height="300">
+  <img src="Settings.png" alt="Corks' Jukebox Settings" height="500">
 </p>
 
 | Control | What it does |
