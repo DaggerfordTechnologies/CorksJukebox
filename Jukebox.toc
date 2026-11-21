@@ -1,6 +1,6 @@
 ## Interface: 16001, 11509, 20506, 38001, 50504, 120100
-## Title: Jukebox
-## Notes: Plays your own .mp3 and .wav files, with shuffle and loop. /jb
+## Title: CORKS' JUKEBOX
+## Notes: Plays your own .mp3, .ogg and .wav files, with shuffle and loop. /jb
 ## Author: James
 ## Version: 1.0.0
 ## SavedVariables: JukeboxDB

@@ -1,13 +1,15 @@
-# Jukebox
+# CORKS' JUKEBOX
 
-Plays your own `.mp3` and `.wav` files inside World of Warcraft, with shuffle and loop.
+CORKS' JUKEBOX (Jukebox for short) plays your own `.mp3`, `.ogg` and `.wav` files inside World of Warcraft, with shuffle and loop.
 Your normal playlist comes from an **AmbianceMode** folder, and a **DungeonMode** folder can replace it inside dungeons and raids.
 It can also switch to combat music from a separate **CombatMode** folder whenever you enter combat, to elite music from an **EliteMode** folder while an elite is engaged, and to boss music from a **BossMode** folder while a boss is engaged.
 
 ## Installing
 
 1. Copy the `Jukebox` folder into `World of Warcraft\_forever_\Interface\AddOns\`.
-2. Start the game and make sure **Jukebox** is ticked in the AddOns list on the character screen.
+2. Start the game and make sure **CORKS' JUKEBOX** is ticked in the AddOns list on the character screen.
+
+The addon's folder stays named `Jukebox`: WoW keeps your settings under the folder name.
 
 ## Adding music
 
@@ -25,34 +27,105 @@ WoW addons can't look inside folders or tell how long a song is. The included sc
 
    Subfolders inside these are fine. Songs placed directly in `Sounds\`, or in any other folder, are not played. Jukebox tells you at login if it finds any.
 2. Leave any folder empty if you don't want that kind of music.
-3. Double-click **`UpdatePlaylist.bat`** in the `Jukebox` folder. It writes `Playlist.lua`, which lists every song and its length.
+3. Double-click **`UpdatePlaylist.bat`** in the `Jukebox` folder. It writes `Playlist.lua`, which lists every song and its length, then shows how many songs each folder has and warns about any file it left out.
 4. **Restart the game.** A `/reload` is not enough: WoW only notices new sound files when it starts.
 
 Repeat steps 3 and 4 whenever you add, remove or rename songs.
 
+WoW plays `.mp3`, `.ogg` and `.wav` files only. Songs in other formats, such as `.wma`, `.m4a` or `.flac`, are left out of the playlist, and the script lists them. Convert them to `.mp3` first: in VLC, use **Media › Convert / Save**. A converted copy can sit beside the original, and the script won't list that original again.
+
 > Song lengths matter. Jukebox uses them to know when a song has finished and to move on to the next one.
 > If you edit `Playlist.lua` by hand, include `length = <seconds>` for each song.
 
-## The player window
+### Adding songs from any folder
 
-Type `/jb` to show or hide it. You can drag it anywhere, and Escape closes it.
+WoW can only play songs inside its own folder, so Jukebox can't play straight from your music library. **`AddSongs.bat`** copies them in for you. Double-click it to open the **Add Songs** window:
+
+1. **Browse...** to a folder of songs (subfolders are included).
+2. Choose the **Playlist**: Ambient, Dungeon, Combat, Elite or Boss.
+3. Leave **Keep in sync** ticked to have the folder remembered.
+4. Click **Add Songs**.
+
+It copies the songs into `Sounds\<playlist folder>\<your folder's name>\`, leaving your own folder untouched. On the way it:
+
+- converts songs WoW can't play (`.wma`, `.m4a`, `.flac` and similar) to `.mp3`;
+- makes the new songs equally loud, if that box is ticked;
+- updates `Playlist.lua`.
+
+Restart the game afterwards.
+
+**Folders kept in sync** are listed in the window. **Sync all** copies any songs you've added to those folders since. It never deletes anything from Jukebox, and a song you've removed from Jukebox yourself isn't copied back. **Stop syncing** forgets the selected folder; songs already added stay. Converting and volume matching need ffmpeg (see below).
+
+It also works from a command prompt in the `Jukebox` folder:
+
+| Command | What it does |
+| --- | --- |
+| `AddSongs.bat -Folder "D:\Music\Calm" -Playlist Ambient` | Add a folder and keep it in sync. Add `-NoSync` for a one-off copy. |
+| `AddSongs.bat -SyncAll` | Copy new songs from every folder kept in sync. |
+| `-NoNormalize` | With either: don't make the new songs equally loud. |
+
+### Making songs equally loud
+
+Songs from different sources can differ a lot in loudness, and WoW has no per-song volume. Double-click **`NormalizeSongs.bat`** to adjust the song files themselves so they all sound equally loud. Do this after adding songs, then restart the game.
+
+- It needs **ffmpeg**, a free tool. Install it once with `winget install Gyan.FFmpeg` in a command prompt.
+- Each song is measured, then adjusted to **−16 LUFS**, a common level for streaming music. Loudness is matched to how loud a song sounds, not to its peaks.
+- The untouched originals go in `Jukebox\Originals`, so nothing is lost.
+- Songs already done are skipped, so re-running it only handles new or replaced songs. It updates `Playlist.lua` at the end.
+- `-Target` and `-CombatBoost` are remembered, so later runs (including from `AddSongs.bat`) keep the same level.
+- Each song is re-encoded once at 192 kbps. That takes about 10–20 seconds per song.
+
+You can add options by running it from a command prompt in the `Jukebox` folder:
+
+| Command | What it does |
+| --- | --- |
+| `NormalizeSongs.bat -Target -14` | Everything louder (closer to 0 is louder). It always starts again from the originals. |
+| `NormalizeSongs.bat -CombatBoost 2` | Combat, elite and boss songs 2 dB louder than the playlists. |
+| `NormalizeSongs.bat -Force` | Redo every song, even ones already done. |
+
+Songs that were much louder than the rest will now be quieter. If everything sounds too quiet, raise the **Ambient Sounds** and **Effects** sliders, or use `-Target -14`.
+
+## The window
+
+Type `/jb`, or click the drum button on the minimap, to show or hide the window. You can drag it anywhere, and Escape closes it. It has two tabs along the bottom.
+
+### Player tab
 
 | Control | What it does |
 | --- | --- |
-| **\|<** / **>\|** | Previous / next song. During combat they pick another random combat song. |
-| **Play** | Starts the playlist. |
-| **Stop** | Stops everything, including combat music. |
-| Track list | The songs in the playlist in use (AmbianceMode, or DungeonMode in a dungeon). Click a song to play it. The song playing now is shown in green. |
+| Badge | Shows what's playing: **AMBIENT**, **DUNGEON**, **COMBAT**, **ELITE**, **BOSS**, or **OFF**. |
+| Title and progress bar | The song playing now, how far in it is, and its length. A line underneath explains anything else, such as "Playlist muted under boss music". |
+| **◀** / **▶** | Previous / next song. During combat they pick another random combat, elite or boss song. |
+| Round button | **Play** when stopped, **Stop** when playing. Stop also stops combat music. |
+| **Playlist** | **Off \| Ambient \| Dungeon**. Ambient plays `Sounds\AmbianceMode`, Dungeon plays `Sounds\DungeonMode`, and Off plays no background playlist. It switches by itself when you enter or leave a dungeon or raid. Unless it's Off, WoW's own music is turned off. See **Ambiance and dungeon playlists** below. |
+| Track list | The songs in the playlist in use. **Double-click** a song to play it. The song playing now has a green dot. Hover over a song to see its full name. |
+| **–** (top right) | Switch to the mini player. |
+
+### Settings tab
+
+| Control | What it does |
+| --- | --- |
 | **Shuffle** | Plays every song once in random order, then reshuffles. The same song never plays twice in a row. |
-| **Loop** | **Off:** stop after the last song. **All:** repeat the playlist. **One:** repeat the current song. |
 | **Play on login** | Starts the playlist automatically when you log in. |
-| **Fade out** | How long the old music takes to fade out whenever the music switches (see **Fading between music** below): Off, 1, 2, 3, 5 or 8 seconds. Default is 3. |
-| **Fade in** | How long the new music takes to fade in from near silent whenever the music switches: Off, 1, 2, 3, 5 or 8 seconds. Default is 2. |
-| **Combat music** | Plays a random song from `Sounds\CombatMode` when you enter combat. |
-| **Boss music** | Plays a random song from `Sounds\BossMode` while a boss is engaged. See **How boss and elite music works** below. |
-| **Elite music** | Plays a random song from `Sounds\EliteMode` while an elite or rare elite is engaged. |
-| **Playlist** | Click to cycle **Off → Ambient → Dungeon**. Ambient plays `Sounds\AmbianceMode`, Dungeon plays `Sounds\DungeonMode`, and Off plays no background playlist. It switches by itself when you enter or leave a dungeon or raid. Unless it's Off, WoW's own music is turned off. See **Ambiance and dungeon playlists** below. |
-| **Keep song playing** | Your playlist song keeps running silently during combat and fades back in afterwards, instead of restarting. |
+| **Keep song playing in combat** | Your playlist song keeps running silently during combat and fades back in afterwards, instead of restarting. |
+| **Loop** | **Off:** stop after the last song. **All:** repeat the playlist. **One:** repeat the current song. |
+| **Combat** | Plays a random song from `Sounds\CombatMode` when you enter combat. |
+| **Elite** | Plays a random song from `Sounds\EliteMode` while an elite or rare elite is engaged. |
+| **Boss** | Plays a random song from `Sounds\BossMode` while a boss is engaged. See **How boss and elite music works** below. |
+| **Fade out** | How long the old music takes to fade out whenever the music switches (see **Fading between music** below): Off to 8 seconds. Default is 3. |
+| **Fade in** | How long the new music takes to fade in from near silent whenever the music switches: Off to 8 seconds. Default is 2. |
+
+Combat, Elite and Boss show how many songs their folder has, and are greyed out when it's empty. While **Playlist** is set to Dungeon, all three are locked: Combat and Elite show "Off in Dungeon mode", Boss shows "On in Dungeon mode" (see **Dungeon mode: boss music only** below).
+
+### Mini player
+
+A small bar with the badge, the song title, previous, Play/Stop and next, and a thin progress line. Drag it anywhere. Its **+** button opens the full window. Type `/jb mini`, right-click the minimap button, or click **–** in the window to switch to it.
+
+### Minimap button
+
+The drum on the edge of the minimap. Click: open or close the window. Right-click: mini player. Drag: move it around the minimap. Hover: see what's playing. `/jb minimap` hides or shows it.
+
+Whichever you had open (the window, the mini player, or neither) comes back at your next login and after a `/reload`.
 
 The AmbianceMode and DungeonMode playlists always play on WoW's **Ambience** channel, so the **Ambient Sounds** volume slider in WoW's Sound settings sets how loud they are.
 
@@ -64,7 +137,9 @@ All settings are saved per account and kept between sessions.
 
 | Command | What it does |
 | --- | --- |
-| `/jb` | Show or hide the player window. |
+| `/jb` | Show or hide the window. |
+| `/jb mini` | Show or hide the mini player. |
+| `/jb minimap` | Hide or show the minimap button. |
 | `/jb play` | Start the playlist. |
 | `/jb play <number>` | Play song number *n* (see `/jb list`). |
 | `/jb stop` | Stop all music. |
@@ -73,7 +148,7 @@ All settings are saved per account and kept between sessions.
 | `/jb list` | List the songs in the playlist in use, with their numbers and lengths, then the other playlist and the combat, elite and boss songs. |
 | `/jb shuffle [on\|off]` | Turn shuffle on or off. Without on/off it toggles. |
 | `/jb loop [off\|all\|one]` | Set the loop mode. Without a value it cycles through them. |
-| `/jb playlist [off\|ambient\|dungeon]` | Set the **Playlist** button. Without a value it cycles, like clicking the button. |
+| `/jb playlist [off\|ambient\|dungeon]` | Set the **Playlist** choice. Without a value it moves to the next one. |
 | `/jb combatmode [on\|off]` | Turn combat music on or off. |
 | `/jb elitemode [on\|off]` | Turn elite music on or off. |
 | `/jb bossmode [on\|off]` | Turn boss music on or off. |
@@ -85,20 +160,30 @@ All settings are saved per account and kept between sessions.
 
 ## Ambiance and dungeon playlists
 
-The **Playlist** button (or `/jb playlist`) picks which songs play in the background. Each click moves it to the next setting:
+The **Playlist** choice on the Player tab (or `/jb playlist`) picks which songs play in the background:
 
-| Button | Background playlist |
+| Choice | Background playlist |
 | --- | --- |
 | **Off** | None. **Play** does nothing. Combat, elite and boss music still play. |
 | **Ambient** | `Sounds\AmbianceMode` |
 | **Dungeon** | `Sounds\DungeonMode` |
 
-The button follows you when you enter or leave an instance:
+It follows you when you enter or leave an instance:
 
 - Entering a dungeon or raid sets it to **Dungeon**, as long as `Sounds\DungeonMode` has songs.
 - Leaving sets it back to **Ambient**. Battlegrounds and arenas count as outside.
 - A click overrides it until the next time you enter or leave a dungeon or raid.
 - **Off** stays Off everywhere.
+
+### Dungeon mode: boss music only
+
+While **Playlist** is set to Dungeon (by entering a dungeon or raid, or by hand):
+
+- **Combat and elite music are off.** Trash fights keep the dungeon playlist playing at full volume.
+- **Boss music is on**, even if you turned it off yourself, so a boss always gets boss music.
+- These can't be changed while Dungeon is set. The checkboxes are locked, and `/jb combatmode on`, `/jb elitemode on` and `/jb bossmode off` explain why instead.
+- Your own choices for Combat, Elite and Boss are kept and come back when **Playlist** changes to Ambient or Off.
+- If Dungeon is set during a fight, any combat or elite music fades out and the dungeon playlist takes over.
 
 ### WoW's own music
 
@@ -122,7 +207,7 @@ Every time the music switches, the old music fades out over the **Fade out** tim
 | Playlist → combat, elite or boss music | Ambient Sounds → Effects | Crossfade: both at once |
 | Combat, elite or boss music → playlist | Effects → Ambient Sounds | Crossfade: both at once |
 | Combat → elite → boss music | Effects → Effects | The old song fades out, then the new one fades in |
-| Ambient ↔ Dungeon (zoning or the **Playlist** button) | Ambient Sounds → Ambient Sounds | The old song fades out, then the new one fades in |
+| Ambient ↔ Dungeon (zoning or the **Playlist** choice) | Ambient Sounds → Ambient Sounds | The old song fades out, then the new one fades in |
 | Playlist → Off | Ambient Sounds | The song fades out |
 | Picking a playlist song during combat | Effects → Ambient Sounds | Crossfade |
 
@@ -132,7 +217,7 @@ Set both to Off for instant switches.
 
 ## How combat music works
 
-When you enter combat with **Combat music** on and at least one song in `Sounds\CombatMode`:
+When you enter combat with **Combat** ticked on the Settings tab and at least one song in `Sounds\CombatMode`:
 
 1. A random combat song starts on the **Effects** (SFX) channel. With **Fade in** on, the Effects volume rises from near silent to your setting over the fade-in time.
 2. Your playlist song keeps playing, but the Ambience volume fades almost to silent (1%) over the fade-out time, so you can't hear it under the combat music.
@@ -185,7 +270,7 @@ A fight only ever moves up this list. If an elite joins an ordinary fight, the c
 
 An elite counts as engaged when a hostile **elite** or **rare elite** that is in combat is your target, focus, mouseover, your target's target, your pet's target, a party member's target, or has a visible nameplate. Elites that haven't been pulled don't count.
 
-Nearly every enemy in a dungeon is elite, so with elite music on, dungeon trash gets elite music.
+Nearly every enemy in a dungeon is elite. That doesn't matter while **Playlist** is set to Dungeon, because elite music is off in Dungeon mode; if you pick Ambient inside a dungeon, dungeon trash gets elite music.
 
 ### Bosses
 
@@ -201,9 +286,10 @@ Dungeon bosses that don't start an encounter, and aren't world bosses, are treat
 
 ### Picking what gets music
 
-- Music only for bosses: turn **Combat music** and **Elite music** off.
-- Music only for elites and bosses: turn **Combat music** off.
-- With **Elite music** off, elites get ordinary combat music.
+- Music only for bosses: untick **Combat** and **Elite**.
+- Music only for elites and bosses: untick **Combat**.
+- With **Elite** unticked, elites get ordinary combat music.
+- In Dungeon mode only bosses get music, whatever these are set to (see **Dungeon mode: boss music only**).
 
 `/jb debug on` prints "elite engaged" or "boss engaged" with the reason when that music starts.
 
@@ -220,13 +306,13 @@ Dungeon bosses that don't start an encounter, and aren't world bosses, are treat
 | --- | --- |
 | "Playlist is empty" | Put songs in `Sounds\AmbianceMode\` (or `Sounds\DungeonMode\` for the dungeon playlist), run `UpdatePlaylist.bat`, then restart the game. |
 | "… isn't in a mode folder and won't play" | Songs directly in `Sounds\` or in another folder are no longer played. Move them to `Sounds\AmbianceMode\`, run `UpdatePlaylist.bat`, then restart the game. |
-| Dungeon playlist doesn't play | Check `Sounds\DungeonMode` has songs, `UpdatePlaylist.bat` was run, and the **Playlist** button isn't Off. `/jb debug on` prints "playlist: ambiance -> dungeon" when it switches. |
+| Dungeon playlist doesn't play | Check `Sounds\DungeonMode` has songs, `UpdatePlaylist.bat` was run, and **Playlist** isn't set to Off. `/jb debug on` prints "playlist: ambiance -> dungeon" when it switches. |
 | "Can't play …" | Check the file is still there and that Ambient Sounds (playlists) or Effects (combat, elite and boss songs), and Master, aren't muted or disabled in WoW's Sound settings. |
 | "Tracks stop right after they start" | Usually new files the game hasn't seen yet. Restart the game. Otherwise the sound channel is muted. |
 | Songs don't move on to the next one | The song has no length. Run `UpdatePlaylist.bat` again. |
-| WoW music still plays | Check the **Playlist** button isn't Off. `/jb debug on` shows when game music is turned off and on. |
-| WoW music doesn't come back | Set the **Playlist** button to Off. If it's still off, it was off before Jukebox muted it: turn it on in WoW's Sound settings. |
-| Nothing plays when I press Play | The **Playlist** button is Off. Click it to choose Ambient or Dungeon. |
+| WoW music still plays | Check **Playlist** isn't set to Off. `/jb debug on` shows when game music is turned off and on. |
+| WoW music doesn't come back | Set **Playlist** to Off. If it's still off, it was off before Jukebox muted it: turn it on in WoW's Sound settings. |
+| Nothing plays when I press Play | **Playlist** is set to Off. Choose Ambient or Dungeon. |
 | Music stops and restarts when you click outside the game window | Turn on **Sound in Background** in WoW's audio settings. With it off, the game silences everything when it loses focus, and Jukebox thinks the song has finished. |
 | Playlist is too quiet | Raise the **Ambient Sounds** volume slider in WoW's Sound settings. |
 | No combat music | Check `Sounds\CombatMode` has songs, `UpdatePlaylist.bat` was run, and `/jb combatmode on`. `/jb list` shows the combat songs it found. |
@@ -244,6 +330,12 @@ Dungeon bosses that don't start an encounter, and aren't world bosses, are treat
 | `Playlist.lua` | The song list. Written by `UpdatePlaylist.bat`, and can be edited by hand. |
 | `UpdatePlaylist.bat` | Double-click to rebuild `Playlist.lua`. |
 | `UpdatePlaylist.ps1` | The script the `.bat` runs. |
+| `NormalizeSongs.bat` | Double-click to make all songs equally loud (needs ffmpeg). |
+| `NormalizeSongs.ps1` | The script that `.bat` runs. |
+| `AddSongs.bat` | Double-click to copy songs in from any folder, and keep folders in sync. |
+| `AddSongs.ps1` | The script that `.bat` runs. |
+| `Sources.json` | The folders `AddSongs.bat` keeps in sync. |
+| `Originals\` | Untouched copies of your songs, made by `NormalizeSongs.bat`. |
 | `Sounds\` | Holds the folders below. Songs placed directly here are not played. |
 | `Sounds\AmbianceMode\` | Your normal playlist. |
 | `Sounds\DungeonMode\` | Your dungeon and raid playlist. |

@@ -10,3 +10,9 @@ Sounds/**
 *.mp3
 *.wav
 *.ogg
+
+# Untouched song backups made by NormalizeSongs.bat
+Originals/
+
+# Your own music folders remembered by AddSongs.bat
+Sources.json

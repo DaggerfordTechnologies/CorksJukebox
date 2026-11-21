@@ -1,5 +1,6 @@
--- Jukebox: play your own .mp3 / .wav files in game, with shuffle, loop and combat music.
+-- CORKS' JUKEBOX: play your own .mp3 / .wav files in game, with shuffle, loop and combat music.
 local ADDON = ...
+local ADDON_TITLE = "CORKS' JUKEBOX"   -- the name players see (the folder stays "Jukebox")
 local SOUND_DIR = "Interface\\AddOns\\" .. ADDON .. "\\Sounds\\"
 local AMBIANCE_FOLDER = "ambiancemode" -- Sounds\AmbianceMode: the normal background playlist
 local DUNGEON_FOLDER  = "dungeonmode"  -- Sounds\DungeonMode: background playlist inside dungeons and raids
@@ -70,18 +71,18 @@ local fader                     -- volume fade in progress on the playlist chann
 local warFader                  -- volume fade-in in progress on the combat channel
 local quickFails = 0
 local warnedNoLength = false
-local UpdateUI, RefreshList     -- forward declarations
+local UpdateUI, RefreshList, UpdateProgress, ApplyDungeonRules   -- forward declarations
 
 local floor, random, format = math.floor, math.random, string.format
 local HasIsPlaying = C_Sound and C_Sound.IsPlaying and true or false
 
 local function Print(msg)
-    DEFAULT_CHAT_FRAME:AddMessage("|cff33ccffJukebox:|r " .. msg)
+    DEFAULT_CHAT_FRAME:AddMessage("|cff33ccff" .. ADDON_TITLE .. ":|r " .. msg)
 end
 
 local function Debug(fmt, ...)
     if db and db.debug then
-        DEFAULT_CHAT_FRAME:AddMessage("|cff888888Jukebox debug:|r " .. format(fmt, ...))
+        DEFAULT_CHAT_FRAME:AddMessage("|cff888888" .. ADDON_TITLE .. " debug:|r " .. format(fmt, ...))
     end
 end
 
@@ -398,7 +399,7 @@ local function Play()
         return
     end
     if #tracks == 0 then
-        Print(format("Playlist is empty. Put .mp3/.wav files in Interface\\AddOns\\Jukebox\\Sounds\\%s, run UpdatePlaylist.bat, then restart the game.",
+        Print(format("Playlist is empty. Put .mp3, .ogg or .wav files in Interface\\AddOns\\Jukebox\\Sounds\\%s, run UpdatePlaylist.bat, then restart the game.",
             playlistKind == "dungeon" and "DungeonMode" or "AmbianceMode"))
         return
     end
@@ -462,6 +463,7 @@ local function SetPlaylistMode(mode)
     db.playlistMode = mode
     SetPlaylistKind(KIND_FOR_MODE[mode])
     SetGameMusicMuted(GameMusicShouldBeOff())
+    if ApplyDungeonRules then ApplyDungeonRules() end   -- Dungeon allows boss music only
     UpdateUI()
 end
 
@@ -552,18 +554,29 @@ end
 local RANK = { war = 1, elite = 2, boss = 3 }
 local KIND_LABEL = { war = "combat", elite = "elite", boss = "boss" }
 
+-- While the Playlist is set to Dungeon, only boss music plays: combat and elite music are off and
+-- boss music is on, whatever their own switches say. The switches keep the player's choices for later.
+local function DungeonActive() return db.playlistMode == "dungeon" end
+
+local function KindOn(kind)
+    if kind == "boss" then return db.bossmode or DungeonActive() end
+    if DungeonActive() then return false end
+    if kind == "elite" then return db.elitemode end
+    return db.combatmode
+end
+
 -- Which combat songs should play right now: "boss", "elite", "war", or nil for none.
 local function WantedCombatKind()
-    if db.bossmode and #bossTracks > 0 then
+    if KindOn("boss") and #bossTracks > 0 then
         local why = BossEngaged()
         if why then return "boss", why end
     end
     if not InCombat() then return end
-    if db.elitemode and #eliteTracks > 0 then
+    if KindOn("elite") and #eliteTracks > 0 then
         local why = EliteEngaged()
         if why then return "elite", why end
     end
-    if db.combatmode and #warTracks > 0 then return "war" end
+    if KindOn("war") and #warTracks > 0 then return "war" end
 end
 
 ------------------------------------------------------------------------
@@ -651,20 +664,38 @@ local function EndCombatMode()
 end
 
 -- Turn one kind of combat music on or off. key is its setting in db.
+-- Returns false (and says why) when Dungeon mode doesn't allow the change.
 local function SetMusicKind(key, kind, on)
+    if DungeonActive() and ((kind ~= "boss" and on) or (kind == "boss" and not on)) then
+        if kind == "boss" then
+            Print("boss music stays on while the Playlist is set to Dungeon.")
+        else
+            Print(KIND_LABEL[kind]:gsub("^%l", string.upper) .. " music can't be turned on while the Playlist is set to Dungeon.")
+        end
+        UpdateUI()
+        return false
+    end
     db[key] = on and true or false
-    if not db[key] and inWar and combatKind == kind then
+    if not KindOn(kind) and inWar and combatKind == kind then
         EndCombatMode()
         if InCombat() then OnCombatStart() end   -- fall back to another kind if one fits
-    elseif db[key] and InCombat() then
+    elseif KindOn(kind) and InCombat() then
         OnCombatStart()
     end
     UpdateUI()
+    return true
 end
 
-local function SetCombatMode(on) SetMusicKind("combatmode", "war", on) end
-local function SetElitemode(on) SetMusicKind("elitemode", "elite", on) end
-local function SetBossmode(on) SetMusicKind("bossmode", "boss", on) end
+local function SetCombatMode(on) return SetMusicKind("combatmode", "war", on) end
+local function SetElitemode(on) return SetMusicKind("elitemode", "elite", on) end
+local function SetBossmode(on) return SetMusicKind("bossmode", "boss", on) end
+
+-- After the Playlist changes to or from Dungeon: stop combat or elite music that may no longer
+-- play, and start whichever combat music fits now.
+ApplyDungeonRules = function()
+    if inWar and not KindOn(combatKind) then EndCombatMode() end
+    if InCombat() then OnCombatStart() end
+end
 
 ------------------------------------------------------------------------
 -- Watch for songs ending, leaving combat, and volume fades.
@@ -752,19 +783,29 @@ ticker:SetScript("OnUpdate", function(_, elapsed)
     -- Keep game music off while a playlist is enabled (other addons may turn it back on).
     SetGameMusicMuted(GameMusicShouldBeOff())
 
-    if JukeboxFrame and JukeboxFrame:IsShown() then
-        local v = (inWar and war.handle) and war or main
-        if v.handle then
-            JukeboxFrame.time:SetText(FormatTime(now - v.start) .. " / " .. (v.track.length and FormatTime(v.track.length) or "--:--"))
-        end
-    end
+    if UpdateProgress then UpdateProgress(now) end
 end)
 
 ------------------------------------------------------------------------
--- UI
+-- UI: the main window (Player and Settings tabs), the mini player and the minimap button
 ------------------------------------------------------------------------
-local frame, rows = nil, {}
-local ROW_HEIGHT = 18
+local frame, mini, minimapButton
+local rows = {}
+local ROW_HEIGHT = 20
+local ICON = "Interface\\Icons\\inv_misc_drum_01"
+local RING = "Interface\\Minimap\\MiniMap-TrackingBorder"
+local BACKDROP_TEMPLATE = BackdropTemplateMixin and "BackdropTemplate" or nil
+local syncing = false   -- true while UpdateUI moves the sliders, so they don't save their own change
+
+-- The badge that says what's playing: label and colour.
+local BADGE = {
+    ambiance = { "AMBIENT", 0.37, 0.82, 0.66 },
+    dungeon  = { "DUNGEON", 0.55, 0.60, 1.00 },
+    none     = { "OFF",     0.55, 0.55, 0.55 },
+    war      = { "COMBAT",  1.00, 0.35, 0.35 },
+    elite    = { "ELITE",   1.00, 0.82, 0.00 },
+    boss     = { "BOSS",    1.00, 0.55, 0.15 },
+}
 
 local function CycleValue(list, cur)
     for i, v in ipairs(list) do
@@ -773,119 +814,543 @@ local function CycleValue(list, cur)
     return list[1]
 end
 
+local function IsPlayingAnything()
+    return (main.handle or war.handle or pendingResume or (inWar and pendingWarAt)) and true or false
+end
+
+local function SetBackdropSafe(f, bg, edge, edgeSize, inset, r, g, b, a, br, bgc, bb)
+    if not f.SetBackdrop then return end
+    f:SetBackdrop({ bgFile = bg, edgeFile = edge, tile = true, tileSize = 16, edgeSize = edgeSize,
+        insets = { left = inset, right = inset, top = inset, bottom = inset } })
+    if r then f:SetBackdropColor(r, g, b, a) end
+    if br then f:SetBackdropBorderColor(br, bgc, bb) end
+end
+
+local function ShowTooltip(owner, ...)
+    GameTooltip:SetOwner(owner, "ANCHOR_TOP")
+    for i = 1, select("#", ...) do
+        local line = select(i, ...)
+        if i == 1 then GameTooltip:SetText(line) else GameTooltip:AddLine(line, 0.8, 0.8, 0.8, true) end
+    end
+    GameTooltip:Show()
+end
+local function HideTooltip() GameTooltip:Hide() end
+
+-- A round frame in the style of a minimap button: dark disc and gold ring, scaled by s
+-- (s = 1 is a standard 31 px minimap button). f.bg is the disc; put the content on it.
+local function MakeRound(parent, s, frameType)
+    local f = CreateFrame(frameType or "Frame", nil, parent)
+    f:SetSize(31 * s, 31 * s)
+    f.bg = f:CreateTexture(nil, "BACKGROUND")
+    f.bg:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
+    f.bg:SetSize(20 * s, 20 * s)
+    f.bg:SetPoint("TOPLEFT", 7 * s, -5 * s)
+    f.ring = f:CreateTexture(nil, "OVERLAY")
+    f.ring:SetTexture(RING)
+    f.ring:SetSize(53 * s, 53 * s)
+    f.ring:SetPoint("TOPLEFT")
+    return f
+end
+
+-- The drum icon, round, inside a MakeRound frame.
+local function AddDrum(f, s)
+    local icon = f:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(17 * s, 17 * s)
+    icon:SetPoint("TOPLEFT", 7 * s, -6 * s)
+    if SetPortraitToTexture then
+        SetPortraitToTexture(icon, ICON)
+    else
+        icon:SetTexture(ICON)
+        icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    end
+    f.icon = icon
+end
+
+-- A round Play/Stop button: a gold triangle while stopped, a gold square while playing.
+local function MakePlayStop(parent, s)
+    local b = MakeRound(parent, s, "Button")
+    b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+    b:GetHighlightTexture():ClearAllPoints()
+    b:GetHighlightTexture():SetAllPoints(b.bg)
+    local stop = b:CreateTexture(nil, "ARTWORK")
+    stop:SetColorTexture(1, 0.82, 0, 1)
+    stop:SetSize(7 * s, 7 * s)
+    stop:SetPoint("CENTER", b.bg, "CENTER")
+    local w = 9 * s
+    local play = b:CreateTexture(nil, "ARTWORK")
+    play:SetPoint("CENTER", b.bg, "CENTER", s, 0)
+    if play.SetVertexOffset and UPPER_RIGHT_VERTEX and LOWER_RIGHT_VERTEX then
+        play:SetColorTexture(1, 0.82, 0, 1)
+        play:SetSize(w, w)
+        play:SetVertexOffset(UPPER_RIGHT_VERTEX, 0, -w / 2)   -- fold the right edge to a point
+        play:SetVertexOffset(LOWER_RIGHT_VERTEX, 0, w / 2)
+    else
+        play:SetTexture("Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up")
+        play:SetSize(w * 2, w * 2)
+    end
+    b.stopGlyph, b.playGlyph = stop, play
+    b:SetScript("OnClick", function() if IsPlayingAnything() then Stop() else Play() end end)
+    b:SetScript("OnEnter", function(self) ShowTooltip(self, IsPlayingAnything() and "Stop" or "Play") end)
+    b:SetScript("OnLeave", HideTooltip)
+    return b
+end
+
+-- A button drawn from a stock texture set (path .. "-Up", "-Down", ...).
+local function MakeTextureButton(parent, size, path, tooltip, onClick, hasDisabled)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(size, size)
+    b:SetNormalTexture(path .. "-Up")
+    b:SetPushedTexture(path .. "-Down")
+    if hasDisabled then b:SetDisabledTexture(path .. "-Disabled") end
+    b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    b:SetScript("OnClick", onClick)
+    b:SetScript("OnEnter", function(self) ShowTooltip(self, tooltip) end)
+    b:SetScript("OnLeave", HideTooltip)
+    return b
+end
+
 local function MakeCheck(parent, label, x, y, onClick)
     local cb = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
-    cb:SetSize(24, 24)
+    cb:SetSize(26, 26)
     cb:SetPoint("TOPLEFT", x, y)
-    local fs = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    fs:SetPoint("LEFT", cb, "RIGHT", 2, 0)
+    local fs = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    fs:SetPoint("LEFT", cb, "RIGHT", 2, 1)
     fs:SetText(label)
     cb.label = fs
     cb:SetScript("OnClick", function(self) onClick(self:GetChecked() and true or false) end)
     return cb
 end
 
-local function MakeButton(parent, text, w, onClick)
-    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-    b:SetSize(w, 22)
-    b:SetText(text)
-    b:SetScript("OnClick", onClick)
-    return b
+-- A row of joined buttons where one choice is highlighted (Off | Ambient | Dungeon).
+local function MakeSegmented(parent, choices, labels, width, onPick)
+    local seg = CreateFrame("Frame", nil, parent, BACKDROP_TEMPLATE)
+    seg:SetSize(width, 26)
+    SetBackdropSafe(seg, "Interface\\Tooltips\\UI-Tooltip-Background", "Interface\\Tooltips\\UI-Tooltip-Border",
+        12, 3, 0.05, 0.04, 0.03, 1, 0.54, 0.45, 0.27)
+    seg.buttons = {}
+    local w = (width - 8) / #choices
+    for i, value in ipairs(choices) do
+        local b = CreateFrame("Button", nil, seg)
+        b:SetSize(w, 18)
+        b:SetPoint("LEFT", 4 + (i - 1) * w, 0)
+        b.bg = b:CreateTexture(nil, "BACKGROUND")
+        b.bg:SetAllPoints()
+        b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+        b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        b.text:SetPoint("CENTER")
+        b.text:SetText(labels[value])
+        b.value = value
+        b:SetScript("OnClick", function() onPick(value) end)
+        seg.buttons[i] = b
+    end
+    function seg:SetSelected(current)
+        for _, b in ipairs(self.buttons) do
+            if b.value == current then
+                b.bg:SetColorTexture(0.36, 0.27, 0.12, 1)
+                b.text:SetTextColor(1, 0.82, 0)
+            else
+                b.bg:SetColorTexture(0, 0, 0, 0)
+                b.text:SetTextColor(0.66, 0.61, 0.52)
+            end
+        end
+    end
+    return seg
 end
 
-local function CreateUI()
-    frame = CreateFrame("Frame", "JukeboxFrame", UIParent, "BasicFrameTemplateWithInset")
-    frame:SetSize(320, 512)
-    frame:SetPoint("CENTER")
-    frame:SetMovable(true)
-    frame:EnableMouse(true)
-    frame:SetClampedToScreen(true)
-    frame:RegisterForDrag("LeftButton")
-    frame:SetScript("OnDragStart", frame.StartMoving)
-    frame:SetScript("OnDragStop", function(self)
+local function MakeHeader(parent, text, y)
+    local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    fs:SetPoint("TOPLEFT", 0, y)
+    fs:SetText(text)
+    local line = parent:CreateTexture(nil, "ARTWORK")
+    line:SetColorTexture(0.54, 0.45, 0.27, 0.6)
+    line:SetHeight(1)
+    line:SetPoint("TOPLEFT", 0, y - 16)
+    line:SetPoint("RIGHT")
+    return fs
+end
+
+local function MakeSlider(parent, name, label, y, onChange)
+    local s = CreateFrame("Slider", name, parent, "OptionsSliderTemplate")
+    s:SetPoint("TOPLEFT", 6, y)
+    s:SetPoint("RIGHT", -6, 0)
+    s:SetMinMaxValues(0, 8)
+    s:SetValueStep(1)
+    if s.SetObeyStepOnDrag then s:SetObeyStepOnDrag(true) end
+    if _G[name .. "Low"] then _G[name .. "Low"]:SetText("Off") end
+    if _G[name .. "High"] then _G[name .. "High"]:SetText("8 s") end
+    s.label = _G[name .. "Text"]
+    s.title = label
+    s:SetScript("OnValueChanged", function(self, value)
+        value = floor(value + 0.5)
+        if self.label then self.label:SetText(self.title .. ": " .. (value > 0 and (value .. " s") or "Off")) end
+        if not syncing then onChange(value) end
+    end)
+    return s
+end
+
+local function MakeStatusBar(parent, height)
+    local bar = CreateFrame("StatusBar", nil, parent)
+    bar:SetHeight(height)
+    bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    bar:SetStatusBarColor(0.79, 0.64, 0.15)
+    bar:SetMinMaxValues(0, 1)
+    bar:SetValue(0)
+    local bg = bar:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0.17, 0.15, 0.12, 1)
+    return bar
+end
+
+local function SaveFramePoint(f, key)
+    local p, _, rp, x, y = f:GetPoint()
+    db[key] = { p, rp, x, y }
+end
+
+local function RestoreFramePoint(f, key, ...)
+    f:ClearAllPoints()
+    local pt = db[key]
+    if pt then f:SetPoint(pt[1], UIParent, pt[2], pt[3], pt[4]) else f:SetPoint(...) end
+end
+
+local function MakeMovable(f, key)
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:SetClampedToScreen(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
-        local p, _, rp, x, y = self:GetPoint()
-        db.point = { p, rp, x, y }
+        SaveFramePoint(self, key)
     end)
-    frame:SetScript("OnShow", function() db.shown = true; UpdateUI() end)
-    frame:SetScript("OnHide", function() db.shown = false end)
-    if db.point then
-        frame:ClearAllPoints()
-        frame:SetPoint(db.point[1], UIParent, db.point[2], db.point[3], db.point[4])
+end
+
+------------------------------------------------------------------------
+-- Showing the window, the mini player, or neither
+------------------------------------------------------------------------
+local function ShowFull()
+    if mini then mini:Hide() end
+    db.view = "full"
+    frame:Show()
+end
+
+local function ShowMini()
+    db.view = "mini"
+    mini:Show()      -- shown first, so the window's OnHide knows this isn't a close
+    frame:Hide()
+end
+
+-- Loading screens: the game hides the whole UI and may close open windows (the same way Escape
+-- does). Neither is the player closing Jukebox, so hides during a zone change are ignored and
+-- whatever was open is shown again afterwards.
+local zoning = false
+
+local function RestoreView()
+    if not (frame and mini) then return end
+    if db.view == "full" and not frame:IsShown() then
+        ShowFull()
+    elseif db.view == "mini" and not mini:IsShown() then
+        ShowMini()
     end
+end
 
-    local title = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    title:SetPoint("TOP", 0, -6)
-    title:SetText("Jukebox")
+local function ToggleUI()
+    if not frame then return Print("the window isn't available (see the error shown at login).") end
+    if frame:IsShown() then frame:Hide() else ShowFull() end
+end
 
-    frame.now = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    frame.now:SetPoint("TOPLEFT", 16, -36)
-    frame.now:SetPoint("TOPRIGHT", -16, -36)
-    frame.now:SetJustifyH("CENTER")
-    frame.now:SetWordWrap(false)
+local function ToggleMini()
+    if not mini then return Print("the mini player isn't available (see the error shown at login).") end
+    if mini:IsShown() then
+        mini:Hide()
+        db.view = "hidden"
+    else
+        ShowMini()
+    end
+end
 
-    frame.time = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    frame.time:SetPoint("TOP", frame.now, "BOTTOM", 0, -4)
+local function ShowTab(id)
+    db.tab = id
+    frame.playerPage:SetShown(id == 1)
+    frame.settingsPage:SetShown(id == 2)
+    for i, tab in ipairs(frame.tabs or {}) do
+        local active = (i == id)
+        tab.text:SetTextColor(active and 1 or 0.62, active and 0.82 or 0.58, active and 0 or 0.50)
+        -- The open tab is taller and joins the window; the other sits a little lower and darker.
+        tab:SetHeight(active and 34 or 28)
+        if tab.SetBackdropColor then
+            if active then tab:SetBackdropColor(0.10, 0.08, 0.06, 1) else tab:SetBackdropColor(0.05, 0.04, 0.03, 1) end
+        end
+    end
+end
 
-    -- Transport buttons
-    local prev = MakeButton(frame, "|<", 50, function() Skip(-1) end)
-    prev:SetPoint("TOPLEFT", 22, -72)
-    local play = MakeButton(frame, "Play", 80, Play)
-    play:SetPoint("LEFT", prev, "RIGHT", 6, 0)
-    local stop = MakeButton(frame, "Stop", 80, Stop)
-    stop:SetPoint("LEFT", play, "RIGHT", 6, 0)
-    local nxt = MakeButton(frame, ">|", 50, function() Skip(1) end)
-    nxt:SetPoint("LEFT", stop, "RIGHT", 6, 0)
-    frame.play = play
+------------------------------------------------------------------------
+-- The main window
+------------------------------------------------------------------------
+local function CreatePlayerPage(P)
+    local label = P:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    label:SetPoint("TOPLEFT", 0, 0)
+    label:SetText("NOW PLAYING")
 
-    -- Settings
-    frame.shuffle = MakeCheck(frame, "Shuffle", 16, -104, SetShuffle)
-    frame.autoplay = MakeCheck(frame, "Play on login", 16, -128, function(on) db.autoplay = on end)
-    frame.combatmode = MakeCheck(frame, "Combat music", 16, -152, SetCombatMode)
-    frame.keep = MakeCheck(frame, "Keep song playing", 16, -176, SetKeepPlaying)
-    frame.bossmode = MakeCheck(frame, "Boss music", 16, -200, SetBossmode)
-    frame.elitemode = MakeCheck(frame, "Elite music", 16, -224, SetElitemode)
+    P.badge = CreateFrame("Frame", nil, P)
+    P.badge:SetSize(60, 16)
+    P.badge:SetPoint("TOPRIGHT", 0, 3)
+    P.badge.bg = P.badge:CreateTexture(nil, "BACKGROUND")
+    P.badge.bg:SetAllPoints()
+    P.badge.text = P.badge:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    P.badge.text:SetPoint("CENTER", 0, 0)
 
-    frame.loop = MakeButton(frame, "", 120, function() SetLoop(CycleValue(LOOP_MODES, db.loop)) end)
-    frame.loop:SetPoint("TOPRIGHT", -18, -104)
-    frame.fade = MakeButton(frame, "", 120, function()
-        db.fadeOut = CycleValue(FADE_CHOICES, db.fadeOut)
-        UpdateUI()
-    end)
-    frame.fade:SetPoint("TOPRIGHT", -18, -128)
-    frame.fadeIn = MakeButton(frame, "", 120, function()
-        db.fadeIn = CycleValue(FADE_CHOICES, db.fadeIn)
-        UpdateUI()
-    end)
-    frame.fadeIn:SetPoint("TOPRIGHT", -18, -152)
-    frame.playlistMode = MakeButton(frame, "", 120, function()
-        SetPlaylistMode(CycleValue(PLAYLIST_MODES, db.playlistMode))
-    end)
-    frame.playlistMode:SetPoint("TOPRIGHT", -18, -176)
+    P.title = P:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+    P.title:SetPoint("TOPLEFT", 0, -18)
+    P.title:SetPoint("RIGHT")
+    P.title:SetJustifyH("LEFT")
+    P.title:SetWordWrap(false)
 
-    -- Track list
-    local listBg = CreateFrame("Frame", nil, frame, "InsetFrameTemplate")
-    listBg:SetPoint("TOPLEFT", 12, -254)
-    listBg:SetPoint("BOTTOMRIGHT", -12, 12)
+    P.status = P:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    P.status:SetPoint("TOPLEFT", 0, -40)
+    P.status:SetPoint("RIGHT")
+    P.status:SetJustifyH("LEFT")
+    P.status:SetWordWrap(false)
 
+    P.bar = MakeStatusBar(P, 10)
+    P.bar:SetPoint("TOPLEFT", 0, -58)
+    P.bar:SetPoint("RIGHT")
+    P.elapsed = P:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    P.elapsed:SetPoint("TOPLEFT", P.bar, "BOTTOMLEFT", 0, -3)
+    P.total = P:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    P.total:SetPoint("TOPRIGHT", P.bar, "BOTTOMRIGHT", 0, -3)
+
+    P.play = MakePlayStop(P, 1.6)
+    P.play:SetPoint("TOP", 0, -88)
+    P.prev = MakeTextureButton(P, 34, "Interface\\Buttons\\UI-SpellbookIcon-PrevPage", "Previous song",
+        function() Skip(-1) end, true)
+    P.prev:SetPoint("RIGHT", P.play.bg, "LEFT", -16, 0)
+    P.next = MakeTextureButton(P, 34, "Interface\\Buttons\\UI-SpellbookIcon-NextPage", "Next song",
+        function() Skip(1) end, true)
+    P.next:SetPoint("LEFT", P.play.bg, "RIGHT", 16, 0)
+
+    local plLabel = P:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    plLabel:SetPoint("TOPLEFT", 0, -156)
+    plLabel:SetText("Playlist")
+    P.playlist = MakeSegmented(P, PLAYLIST_MODES, PLAYLIST_MODE_LABEL, 240, SetPlaylistMode)
+    P.playlist:SetPoint("TOPRIGHT", 0, -150)
+
+    local listBg = CreateFrame("Frame", nil, P, "InsetFrameTemplate")
+    listBg:SetPoint("TOPLEFT", -4, -186)
+    listBg:SetPoint("BOTTOMRIGHT", 4, 0)
     local scroll = CreateFrame("ScrollFrame", nil, listBg, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 6, -6)
     scroll:SetPoint("BOTTOMRIGHT", -28, 6)
     local child = CreateFrame("Frame", nil, scroll)
-    child:SetSize(250, 1)
+    child:SetSize(270, 1)
     scroll:SetScrollChild(child)
-    frame.list = child
-    frame.scroll = scroll
+    frame.list, frame.scroll = child, scroll
 
     frame.empty = listBg:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     frame.empty:SetPoint("TOPLEFT", 12, -12)
     frame.empty:SetPoint("BOTTOMRIGHT", -12, 12)
     frame.empty:SetJustifyV("TOP")
+end
+
+local function CreateSettingsPage(S)
+    MakeHeader(S, "Playlist", 0)
+    frame.shuffle = MakeCheck(S, "Shuffle", 0, -22, SetShuffle)
+    frame.autoplay = MakeCheck(S, "Play on login", 160, -22, function(on) db.autoplay = on end)
+    frame.keep = MakeCheck(S, "Keep song playing in combat", 0, -48, SetKeepPlaying)
+    local loopLabel = S:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    loopLabel:SetPoint("TOPLEFT", 4, -86)
+    loopLabel:SetText("Loop")
+    frame.loop = MakeSegmented(S, LOOP_MODES, LOOP_LABEL, 200, SetLoop)
+    frame.loop:SetPoint("TOPRIGHT", 0, -80)
+
+    MakeHeader(S, "Combat music", -120)
+    local function KindCheck(label, y, onClick)
+        local cb = MakeCheck(S, label, 0, y, onClick)
+        cb.count = S:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        cb.count:SetPoint("RIGHT", S, "RIGHT", 0, 0)
+        cb.count:SetPoint("TOP", cb, "TOP", 0, -7)
+        return cb
+    end
+    frame.combatmode = KindCheck("Combat", -142, SetCombatMode)
+    frame.elitemode = KindCheck("Elite", -168, SetElitemode)
+    frame.bossmode = KindCheck("Boss", -194, SetBossmode)
+
+    MakeHeader(S, "Fading", -234)
+    frame.fadeOut = MakeSlider(S, "JukeboxFadeOutSlider", "Fade out", -272, function(v) db.fadeOut = v end)
+    frame.fadeIn = MakeSlider(S, "JukeboxFadeInSlider", "Fade in", -326, function(v) db.fadeIn = v end)
+    local note = S:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    note:SetPoint("TOPLEFT", 0, -362)
+    note:SetPoint("RIGHT")
+    note:SetJustifyH("LEFT")
+    note:SetText("Used whenever the music switches: playlists, combat, elite and boss music.")
+end
+
+local function CreateUI()
+    frame = CreateFrame("Frame", "JukeboxFrame", UIParent, BACKDROP_TEMPLATE)
+    frame:SetSize(360, 560)
+    frame:SetFrameStrata("MEDIUM")
+    frame:SetToplevel(true)
+    SetBackdropSafe(frame, "Interface\\DialogFrame\\UI-DialogBox-Background", "Interface\\DialogFrame\\UI-DialogBox-Border",
+        32, 11, 1, 1, 1, 1)
+    MakeMovable(frame, "point")
+    RestoreFramePoint(frame, "point", "CENTER")
+    frame:SetScript("OnShow", function() UpdateUI() end)
+    frame:SetScript("OnHide", function(self)
+        -- Only a real close counts: not a loading screen, not the whole UI being hidden
+        -- (the window itself is then still "shown"), and not switching to the mini player.
+        if zoning or self:IsShown() or (mini and mini:IsShown()) then return end
+        db.view = "hidden"
+    end)
+
+    -- Portrait: the drum icon in a gold ring, over the top-left corner.
+    local portrait = MakeRound(frame, 2.4)
+    AddDrum(portrait, 2.4)
+    portrait:SetPoint("TOPLEFT", -26, 24)
+    portrait:SetFrameLevel(frame:GetFrameLevel() + 5)
+
+    local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", 64, -18)
+    title:SetText(ADDON_TITLE)
+
+    local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
+    close:SetPoint("TOPRIGHT", -4, -4)
+    local collapse = MakeTextureButton(frame, 18, "Interface\\Buttons\\UI-MinusButton", "Switch to the mini player", ShowMini)
+    collapse:SetPoint("RIGHT", close, "LEFT", -2, 0)
+
+    local divider = frame:CreateTexture(nil, "ARTWORK")
+    divider:SetColorTexture(0.54, 0.45, 0.27, 0.6)
+    divider:SetHeight(1)
+    divider:SetPoint("TOPLEFT", 14, -46)
+    divider:SetPoint("TOPRIGHT", -14, -46)
+
+    frame.playerPage = CreateFrame("Frame", nil, frame)
+    frame.settingsPage = CreateFrame("Frame", nil, frame)
+    for _, page in ipairs({ frame.playerPage, frame.settingsPage }) do
+        page:SetPoint("TOPLEFT", 22, -60)
+        page:SetPoint("BOTTOMRIGHT", -22, 22)
+    end
+    CreatePlayerPage(frame.playerPage)
+    CreateSettingsPage(frame.settingsPage)
+
+    -- Tabs hanging off the bottom edge. Built by hand: the tab templates differ between clients.
+    frame.tabs = {}
+    for i, text in ipairs({ "Player", "Settings" }) do
+        local tab = CreateFrame("Button", nil, frame, BACKDROP_TEMPLATE)
+        tab:SetSize(96, 30)
+        tab:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 16 + (i - 1) * 100, 6)
+        tab:SetFrameLevel(math.max(frame:GetFrameLevel() - 1, 0))   -- tucked under the window's border
+        SetBackdropSafe(tab, "Interface\\Tooltips\\UI-Tooltip-Background", "Interface\\Tooltips\\UI-Tooltip-Border",
+            14, 3, 0.10, 0.08, 0.06, 1, 0.70, 0.58, 0.32)
+        tab.text = tab:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        tab.text:SetPoint("CENTER", 0, -3)
+        tab.text:SetText(text)
+        tab:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+        tab:SetScript("OnClick", function() ShowTab(i) end)
+        frame.tabs[i] = tab
+    end
+    ShowTab(db.tab == 2 and 2 or 1)
 
     RefreshList()
     tinsert(UISpecialFrames, "JukeboxFrame")   -- Escape closes it
 end
 
+------------------------------------------------------------------------
+-- The mini player
+------------------------------------------------------------------------
+local function CreateMini()
+    mini = CreateFrame("Frame", "JukeboxMiniFrame", UIParent, BACKDROP_TEMPLATE)
+    mini:SetSize(320, 40)
+    mini:SetFrameStrata("MEDIUM")
+    SetBackdropSafe(mini, "Interface\\Tooltips\\UI-Tooltip-Background", "Interface\\Tooltips\\UI-Tooltip-Border",
+        14, 3, 0.08, 0.07, 0.05, 0.92, 0.70, 0.58, 0.32)
+    MakeMovable(mini, "miniPoint")
+    RestoreFramePoint(mini, "miniPoint", "TOP", UIParent, "TOP", 0, -120)
+    mini:SetScript("OnShow", function() UpdateUI() end)
+
+    local icon = MakeRound(mini, 1)
+    AddDrum(icon, 1)
+    icon:SetPoint("LEFT", 3, 2)
+
+    mini.expand = MakeTextureButton(mini, 18, "Interface\\Buttons\\UI-PlusButton", "Open the full window", ShowFull)
+    mini.expand:SetPoint("RIGHT", -8, 0)
+    mini.next = MakeTextureButton(mini, 26, "Interface\\Buttons\\UI-SpellbookIcon-NextPage", "Next song",
+        function() Skip(1) end, true)
+    mini.next:SetPoint("RIGHT", mini.expand, "LEFT", -4, 0)
+    mini.play = MakePlayStop(mini, 0.9)
+    mini.play:SetPoint("RIGHT", mini.next, "LEFT", 2, -2)
+    mini.prev = MakeTextureButton(mini, 26, "Interface\\Buttons\\UI-SpellbookIcon-PrevPage", "Previous song",
+        function() Skip(-1) end, true)
+    mini.prev:SetPoint("RIGHT", mini.play, "LEFT", 4, 2)
+
+    mini.badge = mini:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    mini.badge:SetPoint("TOPLEFT", 36, -7)
+    mini.title = mini:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    mini.title:SetPoint("TOPLEFT", 36, -19)
+    mini.title:SetPoint("RIGHT", mini.prev, "LEFT", -2, 0)
+    mini.title:SetJustifyH("LEFT")
+    mini.title:SetWordWrap(false)
+
+    mini.bar = MakeStatusBar(mini, 2)
+    mini.bar:SetPoint("BOTTOMLEFT", 6, 4)
+    mini.bar:SetPoint("BOTTOMRIGHT", -6, 4)
+end
+
+------------------------------------------------------------------------
+-- The minimap button
+------------------------------------------------------------------------
+local function UpdateMinimapPosition()
+    local angle = math.rad(db.minimapAngle or 200)
+    local r = (Minimap:GetWidth() / 2) + 10
+    minimapButton:ClearAllPoints()
+    minimapButton:SetPoint("CENTER", Minimap, "CENTER", math.cos(angle) * r, math.sin(angle) * r)
+end
+
+local function CreateMinimapButton()
+    if not Minimap then return end
+    local b = MakeRound(Minimap, 1, "Button")
+    minimapButton = b
+    AddDrum(b, 1)
+    b:SetFrameStrata("MEDIUM")
+    b:SetFrameLevel(Minimap:GetFrameLevel() + 8)
+    b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:RegisterForDrag("LeftButton")
+    b:SetScript("OnClick", function(_, button)
+        if button == "RightButton" then ToggleMini() else ToggleUI() end
+    end)
+    b:SetScript("OnDragStart", function(self)
+        self:SetScript("OnUpdate", function()
+            local mx, my = Minimap:GetCenter()
+            local cx, cy = GetCursorPosition()
+            local scale = Minimap:GetEffectiveScale()
+            db.minimapAngle = math.deg(math.atan2(cy / scale - my, cx / scale - mx))
+            UpdateMinimapPosition()
+        end)
+    end)
+    b:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:SetText(ADDON_TITLE)
+        local v = (inWar and war.track) and war or main
+        if v.track then
+            local key = (v == war) and combatKind or playlistKind
+            local badge = BADGE[key] or BADGE.none
+            GameTooltip:AddLine(badge[1] .. ": " .. v.track.name, badge[2], badge[3], badge[4])
+        else
+            GameTooltip:AddLine("Stopped", 0.6, 0.6, 0.6)
+        end
+        GameTooltip:AddLine("Click: open the window", 0.8, 0.8, 0.8)
+        GameTooltip:AddLine("Right-click: mini player", 0.8, 0.8, 0.8)
+        GameTooltip:AddLine("Drag: move around the minimap", 0.8, 0.8, 0.8)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", HideTooltip)
+    UpdateMinimapPosition()
+    b:SetShown(not db.minimapHidden)
+end
+
+------------------------------------------------------------------------
+-- Keeping it all up to date
+------------------------------------------------------------------------
 -- Fill the track list with the active playlist. Rows are reused when the playlist changes.
 RefreshList = function()
     if not frame then return end
@@ -898,84 +1363,172 @@ RefreshList = function()
             r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_HEIGHT)
             r:SetPoint("RIGHT", frame.scroll, "RIGHT", 0, 0)
             r:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-            r.label = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-            r.label:SetPoint("LEFT", 4, 0)
+            if i % 2 == 0 then
+                local stripe = r:CreateTexture(nil, "BACKGROUND")
+                stripe:SetAllPoints()
+                stripe:SetColorTexture(1, 1, 1, 0.04)
+            end
+            r.marker = r:CreateTexture(nil, "ARTWORK")
+            r.marker:SetTexture("Interface\\COMMON\\Indicator-Green")
+            r.marker:SetSize(14, 14)
+            r.marker:SetPoint("LEFT", 2, 0)
+            r.label = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            r.label:SetPoint("LEFT", 20, 0)
             r.label:SetPoint("RIGHT", -40, 0)
             r.label:SetJustifyH("LEFT")
             r.label:SetWordWrap(false)
             r.len = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
             r.len:SetPoint("RIGHT", -4, 0)
-            r:SetScript("OnClick", function() PlayTrack(i) end)
+            r:SetScript("OnDoubleClick", function() PlayTrack(i) end)
+            r:SetScript("OnEnter", function(self)
+                local track = tracks[i]
+                if track then ShowTooltip(self, track.name, "Double-click to play") end
+            end)
+            r:SetScript("OnLeave", HideTooltip)
             rows[i] = r
         end
-        r.label:SetText(i .. ". " .. t.name)
+        r.label:SetText(t.name)
         r.len:SetText(t.length and FormatTime(t.length) or "")
         r:Show()
     end
     for i = #tracks + 1, #rows do rows[i]:Hide() end
     child:SetHeight(math.max(1, #tracks * ROW_HEIGHT))
     if playlistKind == "none" then
-        frame.empty:SetText("The Playlist button is Off.\n\nClick it to choose Ambient or Dungeon. WoW's own music plays while it's Off.")
+        frame.empty:SetText("The Playlist is Off.\n\nChoose Ambient or Dungeon above. WoW's own music plays while it's Off.")
         return
     end
     local folder = playlistKind == "dungeon" and "DungeonMode" or "AmbianceMode"
-    frame.empty:SetText("No tracks.\n\nPut .mp3 or .wav files in\nInterface\\AddOns\\Jukebox\\Sounds\\" .. folder
-        .. "\n(dungeon playlist: Sounds\\DungeonMode,\ncombat: Sounds\\CombatMode,\nelite: Sounds\\EliteMode,\nboss: Sounds\\BossMode)\nthen run UpdatePlaylist.bat in the Jukebox folder and restart the game.")
+    frame.empty:SetText("No songs.\n\nPut .mp3, .ogg or .wav files in\nInterface\\AddOns\\Jukebox\\Sounds\\" .. folder
+        .. "\nthen run UpdatePlaylist.bat in the Jukebox folder and restart the game.")
+end
+
+-- What the window shows: the badge key, the main line, a status line, and the song being timed.
+local function NowPlaying()
+    if inWar then
+        if pendingWarAt then return combatKind, "Switching to " .. KIND_LABEL[combatKind] .. " music...", nil, nil end
+        if war.track then
+            local status
+            if main.handle then
+                status = "Playlist muted under " .. KIND_LABEL[combatKind] .. " music"
+            elseif resumeIndex then
+                status = "Playlist starts again after combat"
+            end
+            return combatKind, war.track.name, status, war
+        end
+    end
+    if main.track then return playlistKind, main.track.name, nil, main end
+    if pendingResume and tracks[pendingResume] then
+        return playlistKind, "Fading out...", "Next: " .. tracks[pendingResume].name, nil
+    end
+    if playlistKind == "none" then return "none", "Playlist off", "WoW's own music is playing", nil end
+    local which = playlistKind == "dungeon" and "dungeon" or "ambient"
+    if #tracks == 0 then return playlistKind, "No songs", "The " .. which .. " playlist is empty", nil end
+    return playlistKind, "Stopped", format("%d song%s in the %s playlist", #tracks, #tracks == 1 and "" or "s", which), nil
+end
+
+-- The progress bars and times; also called by the ticker several times a second.
+UpdateProgress = function(now)
+    local _, _, _, v = NowPlaying()
+    local elapsed, len = 0, nil
+    if v and v.start then
+        elapsed = (now or GetTime()) - v.start
+        len = v.track.length
+    end
+    for _, bar in ipairs({ frame and frame.playerPage.bar, mini and mini.bar }) do
+        if len and len > 0 then
+            bar:SetMinMaxValues(0, len)
+            bar:SetValue(math.min(elapsed, len))
+        else
+            bar:SetMinMaxValues(0, 1)
+            bar:SetValue(0)
+        end
+    end
+    if frame then
+        local P = frame.playerPage
+        P.elapsed:SetText(v and FormatTime(elapsed) or "")
+        P.total:SetText(v and (len and FormatTime(len) or "--:--") or "")
+    end
+end
+
+local function SetBarColor(bar, badge)
+    bar:SetStatusBarColor(badge[2] * 0.85, badge[3] * 0.85, badge[4] * 0.85)
 end
 
 UpdateUI = function()
     if not frame then return end
-    local v = (inWar and war.track) and war or main
-    if inWar and pendingWarAt then
-        frame.now:SetText("Switching to " .. KIND_LABEL[combatKind] .. " music...")
-        frame.time:SetText("")
-    elseif v.track then
-        local tag = ""
-        if v == war then
-            tag = (combatKind == "boss" and "|cffff8000[Boss]|r ")
-                or (combatKind == "elite" and "|cffffd100[Elite]|r ")
-                or "|cffff4040[CombatMode]|r "
-        elseif playlistKind == "dungeon" then
-            tag = "|cff8080ff[Dungeon]|r "
-        end
-        frame.now:SetText(tag .. v.track.name)
-        frame.time:SetText(FormatTime(GetTime() - v.start) .. " / " .. (v.track.length and FormatTime(v.track.length) or "--:--"))
-    elseif pendingResume then
-        frame.now:SetText("Fading out...")
-        frame.time:SetText("Next: " .. tracks[pendingResume].name)
-    else
-        local which = playlistKind == "dungeon" and "Dungeon playlist" or "Playlist"
-        if playlistKind == "none" then
-            frame.now:SetText("Playlist off")
-        else
-            frame.now:SetText(#tracks > 0 and ("Stopped (" .. which:lower() .. ")") or (which .. " is empty"))
-        end
-        frame.time:SetText(format("%d ambiance, %d dungeon, %d combat, %d elite, %d boss",
-            #ambianceTracks, #dungeonTracks, #warTracks, #eliteTracks, #bossTracks))
-    end
-    frame.play:SetEnabled(not main.handle and not pendingResume and #tracks > 0)
-    frame.shuffle:SetChecked(db.shuffle)
-    frame.playlistMode:SetText("Playlist: " .. PLAYLIST_MODE_LABEL[db.playlistMode])
-    frame.autoplay:SetChecked(db.autoplay)
-    frame.combatmode:SetChecked(db.combatmode)
-    frame.keep:SetChecked(db.keepPlaying)
-    frame.bossmode:SetChecked(db.bossmode)
-    frame.elitemode:SetChecked(db.elitemode)
-    frame.loop:SetText("Loop: " .. LOOP_LABEL[db.loop])
-    frame.fade:SetText(db.fadeOut > 0 and ("Fade out: " .. db.fadeOut .. "s") or "Fade out: Off")
-    frame.fadeIn:SetText(db.fadeIn > 0 and ("Fade in: " .. db.fadeIn .. "s") or "Fade in: Off")
+    local key, line, status = NowPlaying()
+    local badge = BADGE[key] or BADGE.none
+    local playing = IsPlayingAnything()
+    local canSkip = inWar or #tracks > 0
+
+    -- Player tab
+    local P = frame.playerPage
+    P.badge.text:SetText(badge[1])
+    P.badge.text:SetTextColor(0.06, 0.05, 0.03)
+    P.badge.bg:SetColorTexture(badge[2], badge[3], badge[4], 1)
+    P.badge:SetWidth(P.badge.text:GetStringWidth() + 14)
+    P.title:SetText(line)
+    P.status:SetText(status or "")
+    SetBarColor(P.bar, badge)
+    P.play.stopGlyph:SetShown(playing)
+    P.play.playGlyph:SetShown(not playing)
+    P.prev:SetEnabled(canSkip)
+    P.next:SetEnabled(canSkip)
+    P.playlist:SetSelected(db.playlistMode)
     frame.empty:SetShown(#tracks == 0)
     for i, r in ipairs(rows) do
-        if i == main.index then
-            r.label:SetTextColor(0.2, 1, 0.2)
+        local current = (i == main.index) and main.handle ~= nil
+        r.marker:SetShown(current)
+        if current then r.label:SetTextColor(0.37, 0.88, 0.37) else r.label:SetTextColor(0.91, 0.89, 0.84) end
+    end
+
+    -- Settings tab
+    frame.shuffle:SetChecked(db.shuffle)
+    frame.autoplay:SetChecked(db.autoplay)
+    frame.keep:SetChecked(db.keepPlaying)
+    frame.loop:SetSelected(db.loop)
+    local dungeon = DungeonActive()
+    for _, k in ipairs({ { frame.combatmode, "war", #warTracks, "CombatMode" },
+                         { frame.elitemode, "elite", #eliteTracks, "EliteMode" },
+                         { frame.bossmode, "boss", #bossTracks, "BossMode" } }) do
+        local cb, kind, count, folder = k[1], k[2], k[3], k[4]
+        cb:SetChecked(KindOn(kind))
+        if dungeon then
+            -- Dungeon mode decides these: combat and elite off, boss on.
+            cb:Disable()
+            cb.label:SetTextColor(0.5, 0.5, 0.5)
+            if kind == "boss" then
+                cb.count:SetText(count > 0 and "On in Dungeon mode" or "On in Dungeon mode (folder is empty)")
+            else
+                cb.count:SetText("Off in Dungeon mode")
+            end
+        elseif count > 0 then
+            cb:Enable()
+            cb.label:SetTextColor(1, 1, 1)
+            cb.count:SetText(count .. " song" .. (count == 1 and "" or "s"))
         else
-            r.label:SetTextColor(1, 1, 1)
+            cb:Disable()
+            cb.label:SetTextColor(0.5, 0.5, 0.5)
+            cb.count:SetText(folder .. " folder is empty")
         end
     end
-end
+    syncing = true
+    frame.fadeOut:SetValue(math.min(db.fadeOut or 0, 8))
+    frame.fadeIn:SetValue(math.min(db.fadeIn or 0, 8))
+    syncing = false
 
-local function ToggleUI()
-    if frame:IsShown() then frame:Hide() else frame:Show() end
+    -- Mini player
+    if mini then
+        mini.badge:SetText(badge[1])
+        mini.badge:SetTextColor(badge[2], badge[3], badge[4])
+        mini.title:SetText(line)
+        SetBarColor(mini.bar, badge)
+        mini.play.stopGlyph:SetShown(playing)
+        mini.play.playGlyph:SetShown(not playing)
+        mini.prev:SetEnabled(canSkip)
+        mini.next:SetEnabled(canSkip)
+    end
+    UpdateProgress()
 end
 
 ------------------------------------------------------------------------
@@ -983,7 +1536,9 @@ end
 ------------------------------------------------------------------------
 local function Help()
     Print("commands:")
-    Print("  /jb - show or hide the player")
+    Print("  /jb - show or hide the window")
+    Print("  /jb mini - show or hide the mini player")
+    Print("  /jb minimap - show or hide the minimap button")
     Print("  /jb play [number] | stop | next | prev | list")
     Print("  /jb shuffle [on|off]")
     Print("  /jb loop [off|all|one]")
@@ -991,10 +1546,10 @@ local function Help()
     Print("  /jb combatmode [on|off] - random CombatMode track in combat")
     Print("  /jb elitemode [on|off] - random EliteMode track while an elite is engaged")
     Print("  /jb bossmode [on|off] - random BossMode track while a boss is engaged")
-    Print("  /jb keep [on|off] - keep the playlist song playing muted in combat (needs a different channel from combat songs)")
+    Print("  /jb keep [on|off] - keep the playlist song playing muted in combat")
     Print("  /jb fade <seconds> - how long the old music fades out when the music switches (0 = off)")
     Print("  /jb fadein <seconds> - how long the new music fades in when the music switches (0 = off)")
-    Print("  /jb debug [on|off] - print what Jukebox is doing, for troubleshooting")
+    Print("  /jb debug [on|off] - print what " .. ADDON_TITLE .. " is doing, for troubleshooting")
 end
 
 local function OnOff(arg, cur)
@@ -1008,6 +1563,12 @@ SlashCmdList.JUKEBOX = function(msg)
     arg = arg and strtrim(arg)
     if cmd == "" or cmd == "show" then
         ToggleUI()
+    elseif cmd == "mini" then
+        ToggleMini()
+    elseif cmd == "minimap" then
+        db.minimapHidden = not db.minimapHidden
+        if minimapButton then minimapButton:SetShown(not db.minimapHidden) end
+        Print("minimap button " .. (db.minimapHidden and "hidden (/jb minimap to show it again)" or "shown"))
     elseif cmd == "play" then
         local n = tonumber(arg)
         if n then PlayTrack(n) else Play() end
@@ -1033,14 +1594,17 @@ SlashCmdList.JUKEBOX = function(msg)
             .. ((count == 0) and (" (no tracks in Sounds\\" .. (mode == "ambient" and "AmbianceMode" or "DungeonMode") .. ")") or "")
             .. (mode == "off" and "; game music restored" or ""))
     elseif cmd == "combatmode" then
-        SetCombatMode(OnOff(arg, db.combatmode))
-        Print("combat music " .. (db.combatmode and "on" or "off") .. (#warTracks == 0 and " (no tracks in Sounds\\CombatMode)" or ""))
+        if SetCombatMode(OnOff(arg, db.combatmode)) then
+            Print("combat music " .. (db.combatmode and "on" or "off") .. (#warTracks == 0 and " (no tracks in Sounds\\CombatMode)" or ""))
+        end
     elseif cmd == "elitemode" or cmd == "elite" then
-        SetElitemode(OnOff(arg, db.elitemode))
-        Print("elite music " .. (db.elitemode and "on" or "off") .. (#eliteTracks == 0 and " (no tracks in Sounds\\EliteMode)" or ""))
+        if SetElitemode(OnOff(arg, db.elitemode)) then
+            Print("elite music " .. (db.elitemode and "on" or "off") .. (#eliteTracks == 0 and " (no tracks in Sounds\\EliteMode)" or ""))
+        end
     elseif cmd == "bossmode" or cmd == "boss" then
-        SetBossmode(OnOff(arg, db.bossmode))
-        Print("boss music " .. (db.bossmode and "on" or "off") .. (#bossTracks == 0 and " (no tracks in Sounds\\BossMode)" or ""))
+        if SetBossmode(OnOff(arg, db.bossmode)) then
+            Print("boss music " .. (db.bossmode and "on" or "off") .. (#bossTracks == 0 and " (no tracks in Sounds\\BossMode)" or ""))
+        end
     elseif cmd == "keep" then
         SetKeepPlaying(OnOff(arg, db.keepPlaying))
         Print("keep song playing in combat " .. (db.keepPlaying and "on" or "off"))
@@ -1170,6 +1734,8 @@ events:RegisterEvent("PLAYER_REGEN_DISABLED")   -- entering combat
 events:RegisterEvent("PLAYER_REGEN_ENABLED")    -- leaving combat
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+events:RegisterEvent("PLAYER_LEAVING_WORLD")    -- a loading screen is about to start
+pcall(events.RegisterEvent, events, "LOADING_SCREEN_DISABLED")
 -- Boss encounter events; pcall in case a client doesn't have them.
 pcall(events.RegisterEvent, events, "ENCOUNTER_START")
 pcall(events.RegisterEvent, events, "ENCOUNTER_END")
@@ -1226,9 +1792,27 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
         ResumeAfterReload()
         FollowZone()   -- logging in inside a dungeon starts on the dungeon playlist
         SetGameMusicMuted(GameMusicShouldBeOff())
-        CreateUI()
-        if db.shown then frame:Show() else frame:Hide() end
-        UpdateUI()
+        -- Build the window, mini player and minimap button. If this client is missing something
+        -- they need, say so and carry on without them: the music and /jb commands still work.
+        local ok, err = pcall(function()
+            CreateUI()
+            CreateMini()
+            CreateMinimapButton()
+            -- Which view was open last time: the window, the mini player, or neither.
+            if db.view == nil then db.view = (db.shown == false) and "hidden" or "full" end
+            db.shown = nil   -- replaced by db.view
+            local view = db.view
+            frame:Hide()
+            mini:Hide()
+            if view == "full" then ShowFull() elseif view == "mini" then ShowMini() else db.view = "hidden" end
+            UpdateUI()
+        end)
+        if not ok then
+            if frame then frame:Hide() end
+            if mini then mini:Hide() end
+            frame, mini = nil, nil
+            Print("the window couldn't be built on this client, so only the /jb commands work. Please report this error: " .. tostring(err))
+        end
         if ignoredFiles > 0 then
             local one = ignoredFiles == 1
             Print(format("%d song%s in Sounds %s in a mode folder and won't play. The normal playlist is now Sounds\\AmbianceMode: move %s there, run UpdatePlaylist.bat and restart the game.",
@@ -1250,9 +1834,24 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
         encounterActive = false
         Debug("ENCOUNTER_END")
         if inWar and not InCombat() then combatEndAt = GetTime() + COMBAT_GRACE end
-    elseif event == "PLAYER_ENTERING_WORLD" then
-        encounterActive = false
-        FollowZone()
+    elseif event == "PLAYER_LEAVING_WORLD" then
+        zoning = true
+    elseif event == "PLAYER_ENTERING_WORLD" or event == "LOADING_SCREEN_DISABLED" then
+        if event == "PLAYER_ENTERING_WORLD" then
+            encounterActive = false
+            FollowZone()
+        end
+        -- Bring back what was open now, and once more a moment later in case the game closes
+        -- windows as the loading screen ends; only then do hides count as the player's again.
+        RestoreView()
+        if C_Timer and C_Timer.After then
+            C_Timer.After(1, function()
+                RestoreView()
+                zoning = false
+            end)
+        else
+            zoning = false
+        end
     elseif event == "ZONE_CHANGED_NEW_AREA" then
         FollowZone()
     elseif event == "PLAYER_LOGOUT" then
