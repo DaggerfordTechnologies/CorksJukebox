@@ -3,8 +3,8 @@
 ## Notes: Plays your own .mp3, .ogg and .wav files, with shuffle and loop. /jb
 ## Author: James
 ## Version: 1.0.0
-## SavedVariables: JukeboxDB
+## SavedVariables: CorksJukeBoxDB
 ## IconTexture: Interface\Icons\inv_misc_drum_01
 
 Playlist.lua
-Jukebox.lua
+CorksJukeBox.lua

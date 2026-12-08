@@ -6,16 +6,16 @@ It can also switch to combat music from a separate **CombatMode** folder wheneve
 
 ## Installing
 
-1. Copy the `Jukebox` folder into `World of Warcraft\_forever_\Interface\AddOns\`.
+1. Copy the `CorksJukeBox` folder into `World of Warcraft\_forever_\Interface\AddOns\`.
 2. Start the game and make sure **CORKS' JUKEBOX** is ticked in the AddOns list on the character screen.
 
-The addon's folder stays named `Jukebox`: WoW keeps your settings under the folder name.
+The addon's folder must stay named `CorksJukeBox`: WoW only loads an addon whose folder matches its `.toc` file, and keeps your settings under that name.
 
 ## Adding music
 
 WoW addons can't look inside folders or tell how long a song is. The included script does that for them.
 
-1. Put your songs in the folders inside `Jukebox\Sounds\`:
+1. Put your songs in the folders inside `CorksJukeBox\Sounds\`:
 
    | Folder | Plays |
    | --- | --- |
@@ -27,7 +27,7 @@ WoW addons can't look inside folders or tell how long a song is. The included sc
 
    Subfolders inside these are fine. Songs placed directly in `Sounds\`, or in any other folder, are not played. Jukebox tells you at login if it finds any.
 2. Leave any folder empty if you don't want that kind of music.
-3. Double-click **`UpdatePlaylist.bat`** in the `Jukebox` folder. It writes `Playlist.lua`, which lists every song and its length, then shows how many songs each folder has and warns about any file it left out.
+3. Double-click **`UpdatePlaylist.bat`** in the `CorksJukeBox` folder. It writes `Playlist.lua`, which lists every song and its length, then shows how many songs each folder has and warns about any file it left out.
 4. **Restart the game.** A `/reload` is not enough: WoW only notices new sound files when it starts.
 
 Repeat steps 3 and 4 whenever you add, remove or rename songs.
@@ -58,7 +58,7 @@ Restart the game afterwards.
 
 **Remove all songs...** resets Jukebox to empty. After you confirm, it deletes every song in the `Sounds` folder, forgets all folders kept in sync and the volume-matching record, and rebuilds an empty `Playlist.lua`. Your own music folders are not touched. To get songs back, add them again. Restart the game afterwards.
 
-It also works from a command prompt in the `Jukebox` folder:
+It also works from a command prompt in the `CorksJukeBox` folder:
 
 | Command | What it does |
 | --- | --- |
@@ -78,7 +78,7 @@ Songs from different sources can differ a lot in loudness, and WoW has no per-so
 - `-Target` and `-CombatBoost` are remembered, so later runs (including from `AddSongs.bat`) keep the same level.
 - Each song is re-encoded once at 192 kbps. That takes about 10–20 seconds per song.
 
-You can add options by running it from a command prompt in the `Jukebox` folder:
+You can add options by running it from a command prompt in the `CorksJukeBox` folder:
 
 | Command | What it does |
 | --- | --- |
@@ -340,8 +340,8 @@ Dungeon bosses that don't start an encounter, and aren't world bosses, are treat
 
 | File | Purpose |
 | --- | --- |
-| `Jukebox.toc` | Tells WoW about the addon. |
-| `Jukebox.lua` | The addon itself. |
+| `CorksJukeBox.toc` | Tells WoW about the addon. |
+| `CorksJukeBox.lua` | The addon itself. |
 | `Playlist.lua` | The song list. Written by `UpdatePlaylist.bat`, and can be edited by hand. |
 | `UpdatePlaylist.bat` | Double-click to rebuild `Playlist.lua`. |
 | `UpdatePlaylist.ps1` | The script the `.bat` runs. |
