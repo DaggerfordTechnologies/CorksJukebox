@@ -1,6 +1,6 @@
 -- CORKS' JUKEBOX: play your own .mp3 / .wav files in game, with shuffle, loop and combat music.
 local ADDON = ...
-local ADDON_TITLE = "CORKS' JUKEBOX"   -- the name players see (the folder stays "Jukebox")
+local ADDON_TITLE = "CORKS' JUKEBOX"   -- the name players see (the folder must be "CorksJukeBox", matching the .toc)
 local SOUND_DIR = "Interface\\AddOns\\" .. ADDON .. "\\Sounds\\"
 local AMBIANCE_FOLDER = "ambiancemode" -- Sounds\AmbianceMode: the normal background playlist
 local DUNGEON_FOLDER  = "dungeonmode"  -- Sounds\DungeonMode: background playlist inside dungeons and raids
@@ -399,7 +399,7 @@ local function Play()
         return
     end
     if #tracks == 0 then
-        Print(format("Playlist is empty. Put .mp3, .ogg or .wav files in Interface\\AddOns\\Jukebox\\Sounds\\%s, run UpdatePlaylist.bat, then restart the game.",
+        Print(format("Playlist is empty. Put .mp3, .ogg or .wav files in Interface\\AddOns\\CorksJukeBox\\Sounds\\%s, run UpdatePlaylist.bat, then restart the game.",
             playlistKind == "dungeon" and "DungeonMode" or "AmbianceMode"))
         return
     end
@@ -1175,8 +1175,8 @@ local function CreateSettingsPage(S)
     frame.bossmode = KindCheck("Boss", -194, SetBossmode)
 
     MakeHeader(S, "Fading", -234)
-    frame.fadeOut = MakeSlider(S, "JukeboxFadeOutSlider", "Fade out", -272, function(v) db.fadeOut = v end)
-    frame.fadeIn = MakeSlider(S, "JukeboxFadeInSlider", "Fade in", -326, function(v) db.fadeIn = v end)
+    frame.fadeOut = MakeSlider(S, "CorksJukeBoxFadeOutSlider", "Fade out", -272, function(v) db.fadeOut = v end)
+    frame.fadeIn = MakeSlider(S, "CorksJukeBoxFadeInSlider", "Fade in", -326, function(v) db.fadeIn = v end)
     local note = S:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     note:SetPoint("TOPLEFT", 0, -362)
     note:SetPoint("RIGHT")
@@ -1185,7 +1185,7 @@ local function CreateSettingsPage(S)
 end
 
 local function CreateUI()
-    frame = CreateFrame("Frame", "JukeboxFrame", UIParent, BACKDROP_TEMPLATE)
+    frame = CreateFrame("Frame", "CorksJukeBoxFrame", UIParent, BACKDROP_TEMPLATE)
     frame:SetSize(360, 560)
     frame:SetFrameStrata("MEDIUM")
     frame:SetToplevel(true)
@@ -1250,14 +1250,14 @@ local function CreateUI()
     ShowTab(db.tab == 2 and 2 or 1)
 
     RefreshList()
-    tinsert(UISpecialFrames, "JukeboxFrame")   -- Escape closes it
+    tinsert(UISpecialFrames, "CorksJukeBoxFrame")   -- Escape closes it
 end
 
 ------------------------------------------------------------------------
 -- The mini player
 ------------------------------------------------------------------------
 local function CreateMini()
-    mini = CreateFrame("Frame", "JukeboxMiniFrame", UIParent, BACKDROP_TEMPLATE)
+    mini = CreateFrame("Frame", "CorksJukeBoxMiniFrame", UIParent, BACKDROP_TEMPLATE)
     mini:SetSize(320, 40)
     mini:SetFrameStrata("MEDIUM")
     SetBackdropSafe(mini, "Interface\\Tooltips\\UI-Tooltip-Background", "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -1398,8 +1398,8 @@ RefreshList = function()
         return
     end
     local folder = playlistKind == "dungeon" and "DungeonMode" or "AmbianceMode"
-    frame.empty:SetText("No songs.\n\nPut .mp3, .ogg or .wav files in\nInterface\\AddOns\\Jukebox\\Sounds\\" .. folder
-        .. "\nthen run UpdatePlaylist.bat in the Jukebox folder and restart the game.")
+    frame.empty:SetText("No songs.\n\nPut .mp3, .ogg or .wav files in\nInterface\\AddOns\\CorksJukeBox\\Sounds\\" .. folder
+        .. "\nthen run UpdatePlaylist.bat in the CorksJukeBox folder and restart the game.")
 end
 
 -- What the window shows: the badge key, the main line, a status line, and the song being timed.
@@ -1557,8 +1557,8 @@ local function OnOff(arg, cur)
     return not cur
 end
 
-SLASH_JUKEBOX1, SLASH_JUKEBOX2 = "/jukebox", "/jb"
-SlashCmdList.JUKEBOX = function(msg)
+SLASH_CORKSJUKEBOX1, SLASH_CORKSJUKEBOX2 = "/jukebox", "/jb"
+SlashCmdList.CORKSJUKEBOX = function(msg)
     local cmd, arg = strsplit(" ", strtrim(msg or ""):lower(), 2)
     arg = arg and strtrim(arg)
     if cmd == "" or cmd == "show" then
@@ -1741,8 +1741,8 @@ pcall(events.RegisterEvent, events, "ENCOUNTER_START")
 pcall(events.RegisterEvent, events, "ENCOUNTER_END")
 events:SetScript("OnEvent", function(_, event, arg1, arg2)
     if event == "ADDON_LOADED" and arg1 == ADDON then
-        JukeboxDB = JukeboxDB or {}
-        db = JukeboxDB
+        CorksJukeBoxDB = CorksJukeBoxDB or {}
+        db = CorksJukeBoxDB
         -- The combat music setting was renamed from "warmode": keep the player's choice.
         if db.combatmode == nil and db.warmode ~= nil then db.combatmode = db.warmode end
         db.warmode = nil
@@ -1761,7 +1761,7 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
         -- The playlist channel is fixed to Ambience now, so these settings are no longer used.
         db.channel, db.channelMoved, db.announceChannelMove = nil, nil, nil
 
-        for _, t in ipairs(Jukebox_Tracks or {}) do
+        for _, t in ipairs(CorksJukeBox_Tracks or {}) do
             if type(t) == "string" then t = { file = t } end
             if type(t) == "table" and t.file then
                 local file = t.file:gsub("/", "\\")
