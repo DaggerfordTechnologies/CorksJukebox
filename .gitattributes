@@ -1,0 +1,6 @@
+# Files left out of GitHub's "Download ZIP" and release archives.
+# Users get only what they need to run the addon.
+README.md       export-ignore
+*.png           export-ignore
+.gitignore      export-ignore
+.gitattributes  export-ignore
