@@ -11,8 +11,9 @@ Sounds/**
 *.wav
 *.ogg
 
-# Untouched song backups made by NormalizeSongs.bat
-Originals/
+# Your songs' loudness record and level, written by NormalizeSongs.bat
+Normalized.json
+NormalizeSettings.json
 
 # Your own music folders remembered by AddSongs.bat
 Sources.json

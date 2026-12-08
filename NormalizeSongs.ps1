@@ -1,8 +1,9 @@
 # Makes every song in the Sounds mode folders equally loud, then rebuilds Playlist.lua.
 #
 # Uses ffmpeg's loudnorm filter (EBU R128): each song is measured, then adjusted to the target
-# loudness in a second pass. The original is kept in Jukebox\Originals, so nothing is lost and the
-# songs can be re-done at a different level later. Songs already done at the same level are skipped.
+# loudness in a second pass. Songs are adjusted in place: no second copy is kept (the originals are in
+# the folders they were added from), so changing the level later re-adjusts the already adjusted file.
+# Songs already done at the same level are skipped.
 #
 #   NormalizeSongs.bat                      every song to -16 LUFS
 #   NormalizeSongs.bat -Target -14          louder (closer to 0 is louder)
@@ -16,9 +17,20 @@ param(
 $ErrorActionPreference = 'Stop'
 $root      = Split-Path -Parent $MyInvocation.MyCommand.Path
 $sounds    = Join-Path $root 'Sounds'
-$originals = Join-Path $root 'Originals'
-$manifest  = Join-Path $originals 'normalized.json'
-$settingsFile = Join-Path $originals 'settings.json'
+$manifest  = Join-Path $root 'Normalized.json'
+$settingsFile = Join-Path $root 'NormalizeSettings.json'
+
+# Earlier versions kept untouched song copies and these two files in Jukebox\Originals. Move the files
+# out and delete the folder: the originals are in the folders the songs were added from.
+$oldFolder = Join-Path $root 'Originals'
+if (Test-Path -LiteralPath $oldFolder) {
+    foreach ($pair in @(@('normalized.json', $manifest), @('settings.json', $settingsFile))) {
+        $old = Join-Path $oldFolder $pair[0]
+        if ((Test-Path -LiteralPath $old) -and -not (Test-Path -LiteralPath $pair[1])) { Move-Item -LiteralPath $old -Destination $pair[1] }
+    }
+    Remove-Item -LiteralPath $oldFolder -Recurse -Force
+    Write-Host "Deleted the old Originals folder."
+}
 
 # -Target and -CombatBoost are remembered: a later run without them (for example from AddSongs.bat)
 # keeps the last level used instead of going back to the defaults.
@@ -91,7 +103,6 @@ if ($songs.Count -eq 0) {
 
 Write-Host ("Making {0} song(s) equally loud: {1} LUFS{2}" -f $songs.Count, (Fmt $Target),
     $(if ($CombatBoost -ne 0) { ", combat/elite/boss songs $(Fmt $CombatBoost) dB louder" } else { '' }))
-Write-Host "Originals are kept in $originals"
 Write-Host ""
 
 $changed, $skipped, $failed = 0, 0, 0
@@ -102,30 +113,18 @@ foreach ($song in $songs) {
     $levelText = Fmt $level
 
     $entry = $done[$rel]
-    if (-not $Force -and $entry -and [double]$entry.level -eq $level -and
-        [long]$entry.size -eq $song.Length -and [long]$entry.ticks -eq $song.LastWriteTimeUtc.Ticks) {
+    $unchanged = $entry -and [long]$entry.size -eq $song.Length -and [long]$entry.ticks -eq $song.LastWriteTimeUtc.Ticks
+    if (-not $Force -and $unchanged -and [double]$entry.level -eq $level) {
         $skipped++
         continue
     }
 
-    # Always start from the untouched original: back it up the first time, reuse the backup after.
-    $backup = Join-Path $originals $rel
-    if ($entry -and (Test-Path -LiteralPath $backup)) {
-        if (-not ([long]$entry.size -eq $song.Length -and [long]$entry.ticks -eq $song.LastWriteTimeUtc.Ticks)) {
-            # The song was replaced since it was last done: the new file is the new original.
-            Copy-Item -LiteralPath $song.FullName -Destination $backup -Force
-        }
-    } else {
-        $backupDir = Split-Path -Parent $backup
-        if (-not (Test-Path -LiteralPath $backupDir)) { New-Item -ItemType Directory -Path $backupDir | Out-Null }
-        Copy-Item -LiteralPath $song.FullName -Destination $backup -Force
-    }
 
     Write-Host ("  {0}" -f $rel) -NoNewline
     $filter = "loudnorm=I=$levelText`:TP=-1.5:LRA=11"
 
     # Pass 1: measure.
-    $measure = Invoke-FFmpeg @('-hide_banner', '-nostdin', '-i', $backup, '-af', "$filter`:print_format=json", '-f', 'null', '-')
+    $measure = Invoke-FFmpeg @('-hide_banner', '-nostdin', '-i', $song.FullName, '-af', "$filter`:print_format=json", '-f', 'null', '-')
     $m = [regex]::Match($measure.Log, '(?s)\{[^{}]*"input_i"[^{}]*\}')
     if ($measure.Code -ne 0 -or -not $m.Success) {
         Write-Host "  - couldn't measure it, left unchanged" -ForegroundColor Yellow
@@ -148,7 +147,7 @@ foreach ($song in $songs) {
     $temp = Join-Path $song.DirectoryName ('.normalizing' + $song.Extension)
     $apply = "$filter`:measured_I=$($stats.input_i):measured_TP=$($stats.input_tp):measured_LRA=$($stats.input_lra)" +
              ":measured_thresh=$($stats.input_thresh):offset=$($stats.target_offset):linear=true"
-    $args2 = @('-hide_banner', '-nostdin', '-y', '-i', $backup, '-map', '0:a:0', '-map_metadata', '0',
+    $args2 = @('-hide_banner', '-nostdin', '-y', '-i', $song.FullName, '-map', '0:a:0', '-map_metadata', '0',
                '-af', $apply, '-ar', '44100') + $codec + @($temp)
     $result = Invoke-FFmpeg $args2
     if ($result.Code -ne 0 -or -not (Test-Path -LiteralPath $temp)) {
@@ -169,7 +168,6 @@ foreach ($song in $songs) {
 foreach ($key in @($done.Keys)) {
     if (-not (Test-Path -LiteralPath (Join-Path $sounds $key))) { $done.Remove($key) }
 }
-if (-not (Test-Path -LiteralPath $originals)) { New-Item -ItemType Directory -Path $originals | Out-Null }
 $ordered = [ordered]@{}
 foreach ($key in ($done.Keys | Sort-Object)) { $ordered[$key] = $done[$key] }
 [IO.File]::WriteAllText($manifest, ($ordered | ConvertTo-Json -Depth 3), (New-Object Text.UTF8Encoding $false))

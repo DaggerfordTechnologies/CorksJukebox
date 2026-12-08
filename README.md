@@ -56,6 +56,8 @@ Restart the game afterwards.
 
 **Folders kept in sync** are listed in the window. **Sync all** copies any songs you've added to those folders since. It never deletes anything from Jukebox, and a song you've removed from Jukebox yourself isn't copied back. **Stop syncing** forgets the selected folder; songs already added stay. Converting and volume matching need ffmpeg (see below).
 
+**Remove all songs...** resets Jukebox to empty. After you confirm, it deletes every song in the `Sounds` folder, forgets all folders kept in sync and the volume-matching record, and rebuilds an empty `Playlist.lua`. Your own music folders are not touched. To get songs back, add them again. Restart the game afterwards.
+
 It also works from a command prompt in the `Jukebox` folder:
 
 | Command | What it does |
@@ -63,6 +65,7 @@ It also works from a command prompt in the `Jukebox` folder:
 | `AddSongs.bat -Folder "D:\Music\Calm" -Playlist Ambient` | Add a folder and keep it in sync. Add `-NoSync` for a one-off copy. |
 | `AddSongs.bat -SyncAll` | Copy new songs from every folder kept in sync. |
 | `-NoNormalize` | With either: don't make the new songs equally loud. |
+| `AddSongs.bat -RemoveAll` | Delete every song and reset Jukebox to empty. Asks you to type YES first. |
 
 ### Making songs equally loud
 
@@ -70,7 +73,7 @@ Songs from different sources can differ a lot in loudness, and WoW has no per-so
 
 - It needs **ffmpeg**, a free tool. Install it once with `winget install Gyan.FFmpeg` in a command prompt.
 - Each song is measured, then adjusted to **−16 LUFS**, a common level for streaming music. Loudness is matched to how loud a song sounds, not to its peaks.
-- The untouched originals go in `Jukebox\Originals`, so nothing is lost.
+- Songs are adjusted in place, so no second copy takes up disk space. Your originals stay in the folders you added them from. Changing the level later adjusts the already adjusted songs, which costs a little sound quality each time.
 - Songs already done are skipped, so re-running it only handles new or replaced songs. It updates `Playlist.lua` at the end.
 - `-Target` and `-CombatBoost` are remembered, so later runs (including from `AddSongs.bat`) keep the same level.
 - Each song is re-encoded once at 192 kbps. That takes about 10–20 seconds per song.
@@ -79,7 +82,7 @@ You can add options by running it from a command prompt in the `Jukebox` folder:
 
 | Command | What it does |
 | --- | --- |
-| `NormalizeSongs.bat -Target -14` | Everything louder (closer to 0 is louder). It always starts again from the originals. |
+| `NormalizeSongs.bat -Target -14` | Everything louder (closer to 0 is louder). |
 | `NormalizeSongs.bat -CombatBoost 2` | Combat, elite and boss songs 2 dB louder than the playlists. |
 | `NormalizeSongs.bat -Force` | Redo every song, even ones already done. |
 
@@ -347,7 +350,8 @@ Dungeon bosses that don't start an encounter, and aren't world bosses, are treat
 | `AddSongs.bat` | Double-click to copy songs in from any folder, and keep folders in sync. |
 | `AddSongs.ps1` | The script that `.bat` runs. |
 | `Sources.json` | The folders `AddSongs.bat` keeps in sync. |
-| `Originals\` | Untouched copies of your songs, made by `NormalizeSongs.bat`. |
+| `Normalized.json` | The songs `NormalizeSongs.bat` has already adjusted, so it only adjusts new ones. |
+| `NormalizeSettings.json` | The level `NormalizeSongs.bat` last used (`-Target`, `-CombatBoost`). |
 | `Sounds\` | Holds the folders below. Songs placed directly here are not played. |
 | `Sounds\AmbianceMode\` | Your normal playlist. |
 | `Sounds\DungeonMode\` | Your dungeon and raid playlist. |

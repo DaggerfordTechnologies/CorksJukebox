@@ -12,13 +12,15 @@
 #   AddSongs.bat                                   the window
 #   AddSongs.bat -Folder "D:\Music\Calm" -Playlist Ambient [-NoSync] [-NoNormalize]
 #   AddSongs.bat -SyncAll [-NoNormalize]
+#   AddSongs.bat -RemoveAll                        delete every song and the lists that go with them
 param(
     [string]$Folder,
     [ValidateSet('Ambient', 'Dungeon', 'Combat', 'Elite', 'Boss')]
     [string]$Playlist,
     [switch]$NoSync,
     [switch]$SyncAll,
-    [switch]$NoNormalize
+    [switch]$NoNormalize,
+    [switch]$RemoveAll
 )
 $ErrorActionPreference = 'Stop'
 $root       = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -223,7 +225,43 @@ function Sync-All {
     return $true
 }
 
+# ---------------------------------------------------------------- removing everything
+# Deletes every song (and anything else) in the Sounds folder, keeping only the five playlist folders
+# and their placeholder files, and forgets the folders kept in sync and the volume-matching record.
+# Playlist.lua is rebuilt empty. Your own music folders are not touched.
+function Remove-AllSongs {
+    $keepFolders = @($PLAYLISTS.Values | ForEach-Object { Join-Path $sounds $_ })
+    $keepFiles   = @(Join-Path $sounds 'PUT_MP3_AND_WAV_FILES_HERE.txt') + @($keepFolders | ForEach-Object { Join-Path $_ '.gitkeep' })
+    $files, $bytes = 0, 0
+    if (Test-Path -LiteralPath $sounds) {
+        $doomed = @(Get-ChildItem -LiteralPath $sounds -Recurse -File -Force | Where-Object { $keepFiles -notcontains $_.FullName })
+        $files = $doomed.Count
+        if ($files) { $bytes = ($doomed | Measure-Object Length -Sum).Sum }
+        Log "Deleting $files file(s) from the Sounds folder..."
+        $doomed | Remove-Item -Force
+        Get-ChildItem -LiteralPath $sounds -Recurse -Directory -Force | Where-Object { $keepFolders -notcontains $_.FullName } |
+            Sort-Object { $_.FullName.Length } -Descending | Remove-Item -Recurse -Force
+    }
+    foreach ($name in 'Sources.json', 'Normalized.json', 'NormalizeSettings.json') {
+        $f = Join-Path $root $name
+        if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force; Log "Deleted $name" }
+    }
+    Log ("Removed {0} file(s), {1:0.0} MB freed. No folders are kept in sync any more." -f $files, ($bytes / 1MB)) 'Green'
+    Log ""
+    Log "Updating Playlist.lua..."
+    Invoke-Script (Join-Path $root 'UpdatePlaylist.ps1') @()
+    Log ""
+    Log "Restart the game (not just /reload) so WoW forgets the old songs."
+}
+
 # ---------------------------------------------------------------- command line
+if ($RemoveAll) {
+    Write-Host "This deletes EVERY song in Jukebox's Sounds folder, the list of folders kept in sync and" -ForegroundColor Yellow
+    Write-Host "the volume-matching record. Your own music folders are not touched." -ForegroundColor Yellow
+    if ((Read-Host "Type YES to remove everything") -cne 'YES') { Log "Nothing was removed."; exit 1 }
+    Remove-AllSongs
+    exit 0
+}
 if ($SyncAll -or $Folder) {
     if ($Folder -and -not $Playlist) { Log "Choose a playlist with -Playlist Ambient|Dungeon|Combat|Elite|Boss" 'Red'; exit 1 }
     if ($Folder) { Add-Folder $Folder $Playlist (-not $NoSync) } else { [void](Sync-All) }
@@ -314,8 +352,10 @@ $txtLog.ReadOnly = $true
 $txtLog.ScrollBars = 'Vertical'
 $txtLog.Font = New-Object Drawing.Font('Consolas', 9)
 $txtLog.Anchor = 'Top, Bottom, Left, Right'
-$lblFoot = New-Control Label 16 524 594 20 'Restart the game (not just /reload) after adding songs so WoW can see them.'
+$lblFoot = New-Control Label 16 524 450 20 'Restart the game (not just /reload) after adding songs so WoW can see them.'
 $lblFoot.Anchor = 'Bottom, Left, Right'
+$btnClear = New-Control Button 470 520 140 28 'Remove all songs...'
+$btnClear.Anchor = 'Bottom, Right'
 $lblFoot.ForeColor = [Drawing.Color]::DimGray
 
 $script:LogSink = {
@@ -336,7 +376,7 @@ function Refresh-List {
 }
 
 function Set-Busy([bool]$busy) {
-    foreach ($c in $btnBrowse, $btnAdd, $btnSync, $btnRemove, $cmbPlaylist, $chkSync, $chkNorm) { $c.Enabled = -not $busy }
+    foreach ($c in $btnBrowse, $btnAdd, $btnSync, $btnRemove, $btnClear, $cmbPlaylist, $chkSync, $chkNorm) { $c.Enabled = -not $busy }
     if (-not $busy) {
         $btnAdd.Enabled = [bool]$txtFolder.Text
         $btnRemove.Enabled = $list.SelectedItems.Count -gt 0
@@ -380,6 +420,18 @@ $btnSync.Add_Click({
     try {
         if (Sync-All) { Finish $chkNorm.Checked }
     } catch { Log "Error: $($_.Exception.Message)" }
+    Refresh-List
+    Set-Busy $false
+})
+
+$btnClear.Add_Click({
+    $answer = [Windows.Forms.MessageBox]::Show($form,
+        "Delete EVERY song from Jukebox?`n`nThis empties the Sounds folder, forgets all folders kept in sync and the volume-matching record, and rebuilds an empty Playlist.lua.`n`nYour own music folders are not touched. To get songs back, add them again.",
+        'Remove all songs', 'YesNo', 'Warning', 'Button2')
+    if ($answer -ne 'Yes') { return }
+    Set-Busy $true
+    $txtLog.Clear()
+    try { Remove-AllSongs } catch { Log "Error: $($_.Exception.Message)" }
     Refresh-List
     Set-Busy $false
 })
