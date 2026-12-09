@@ -399,8 +399,8 @@ local function Play()
         return
     end
     if #tracks == 0 then
-        Print(format("Playlist is empty. Put .mp3, .ogg or .wav files in Interface\\AddOns\\CorksJukeBox\\Sounds\\%s, run UpdatePlaylist.bat, then restart the game.",
-            playlistKind == "dungeon" and "DungeonMode" or "AmbianceMode"))
+        Print(format("Playlist is empty. Add songs to the %s playlist with AddSongs.bat in the CorksJukeBox folder, then restart the game.",
+            playlistKind == "dungeon" and "Dungeon" or "Ambient"))
         return
     end
     if pos < 1 or pos > #order then
@@ -1397,9 +1397,8 @@ RefreshList = function()
         frame.empty:SetText("The Playlist is Off.\n\nChoose Ambient or Dungeon above. WoW's own music plays while it's Off.")
         return
     end
-    local folder = playlistKind == "dungeon" and "DungeonMode" or "AmbianceMode"
-    frame.empty:SetText("No songs.\n\nPut .mp3, .ogg or .wav files in\nInterface\\AddOns\\CorksJukeBox\\Sounds\\" .. folder
-        .. "\nthen run UpdatePlaylist.bat in the CorksJukeBox folder and restart the game.")
+    local name = playlistKind == "dungeon" and "Dungeon" or "Ambient"
+    frame.empty:SetText("No songs.\n\nAdd songs to the " .. name .. " playlist with\nAddSongs.bat in the CorksJukeBox folder,\nthen restart the game.")
 end
 
 -- What the window shows: the badge key, the main line, a status line, and the song being timed.

@@ -1,10 +1,12 @@
 CORKS' JUKEBOX - BossMode
 
-Put .mp3, .ogg or .wav files here. A random song from here plays while a boss is engaged.
-Subfolders are fine.
+A random song from here plays while a boss is engaged.
 
-When you've added songs, double-click UpdatePlaylist.bat in the
-CorksJukeBox folder, then restart the game.
-Or use AddSongs.bat to copy songs in from any folder on your PC.
+The easy way to add songs: double-click AddSongs.bat in the
+CorksJukeBox folder, choose the Boss playlist, then restart the game.
+
+Copying .mp3, .ogg or .wav files in here yourself also works
+(subfolders are fine). After adding, removing or renaming songs
+by hand, double-click UpdatePlaylist.bat, then restart the game.
 
 Leave this folder empty if you don't want this kind of music.

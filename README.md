@@ -13,46 +13,29 @@ The addon's folder must stay named `CorksJukeBox`: WoW only loads an addon whose
 
 ## Adding music
 
-WoW addons can't look inside folders or tell how long a song is. The included script does that for them.
-
-1. Put your songs in the folders inside `CorksJukeBox\Sounds\`:
-
-   | Folder | Plays |
-   | --- | --- |
-   | `AmbianceMode` | Your normal playlist. |
-   | `DungeonMode` | Replaces the normal playlist while you're in a dungeon or raid. |
-   | `CombatMode` | A random song when you enter combat. |
-   | `EliteMode` | A random song while an elite is engaged. |
-   | `BossMode` | A random song while a boss is engaged. |
-
-   Subfolders inside these are fine. Songs placed directly in `Sounds\`, or in any other folder, are not played. Jukebox tells you at login if it finds any.
-2. Leave any folder empty if you don't want that kind of music.
-3. Double-click **`UpdatePlaylist.bat`** in the `CorksJukeBox` folder. It writes `Playlist.lua`, which lists every song and its length, then shows how many songs each folder has and warns about any file it left out.
-4. **Restart the game.** A `/reload` is not enough: WoW only notices new sound files when it starts.
-
-Repeat steps 3 and 4 whenever you add, remove or rename songs.
-
-WoW plays `.mp3`, `.ogg` and `.wav` files only. Songs in other formats, such as `.wma`, `.m4a` or `.flac`, are left out of the playlist, and the script lists them. Convert them to `.mp3` first: in VLC, use **Media › Convert / Save**. A converted copy can sit beside the original, and the script won't list that original again.
-
-> Song lengths matter. Jukebox uses them to know when a song has finished and to move on to the next one.
-> If you edit `Playlist.lua` by hand, include `length = <seconds>` for each song.
-
-### Adding songs from any folder
-
-WoW can only play songs inside its own folder, so Jukebox can't play straight from your music library. **`AddSongs.bat`** copies them in for you. Double-click it to open the **Add Songs** window:
+WoW can only play songs inside the addon's own folder, so Jukebox can't play straight from your music library. **`AddSongs.bat`** copies them in for you. Double-click it in the `CorksJukeBox` folder to open the **Add Songs** window:
 
 1. **Browse...** to a folder of songs (subfolders are included).
-2. Choose the **Playlist**: Ambient, Dungeon, Combat, Elite or Boss.
+2. Choose the **Playlist**:
+
+   | Playlist | Plays |
+   | --- | --- |
+   | Ambient | Your normal playlist. |
+   | Dungeon | Replaces the normal playlist while you're in a dungeon or raid. |
+   | Combat | A random song when you enter combat. |
+   | Elite | A random song while an elite is engaged. |
+   | Boss | A random song while a boss is engaged. |
+
+   Leave any playlist empty if you don't want that kind of music.
 3. Leave **Keep in sync** ticked to have the folder remembered.
 4. Click **Add Songs**.
+5. **Restart the game.** A `/reload` is not enough: WoW only notices new sound files when it starts.
 
 It copies the songs into `Sounds\<playlist folder>\<your folder's name>\`, leaving your own folder untouched. On the way it:
 
 - converts songs WoW can't play (`.wma`, `.m4a`, `.flac` and similar) to `.mp3`;
 - makes the new songs equally loud, if that box is ticked;
-- updates `Playlist.lua`.
-
-Restart the game afterwards.
+- updates `Playlist.lua`, the list of songs and their lengths that Jukebox reads.
 
 **Folders kept in sync** are listed in the window. **Sync all** copies any songs you've added to those folders since. It never deletes anything from Jukebox, and a song you've removed from Jukebox yourself isn't copied back. **Stop syncing** forgets the selected folder; songs already added stay. Converting and volume matching need ffmpeg (see below).
 
@@ -66,6 +49,17 @@ It also works from a command prompt in the `CorksJukeBox` folder:
 | `AddSongs.bat -SyncAll` | Copy new songs from every folder kept in sync. |
 | `-NoNormalize` | With either: don't make the new songs equally loud. |
 | `AddSongs.bat -RemoveAll` | Delete every song and reset Jukebox to empty. Asks you to type YES first. |
+
+### Adding or removing songs by hand
+
+You can also copy `.mp3`, `.ogg` or `.wav` files straight into the folders inside `CorksJukeBox\Sounds\`: `AmbianceMode`, `DungeonMode`, `CombatMode`, `EliteMode` or `BossMode`. Subfolders inside these are fine. Songs placed directly in `Sounds\`, or in any other folder, are not played; Jukebox tells you at login if it finds any.
+
+After adding, removing or renaming songs by hand, double-click **`UpdatePlaylist.bat`**, then restart the game. It rebuilds `Playlist.lua`, shows how many songs each folder has and warns about any file it left out.
+
+WoW plays `.mp3`, `.ogg` and `.wav` files only. Songs in other formats, such as `.wma`, `.m4a` or `.flac`, are left out and listed. Add them with `AddSongs.bat` instead, which converts them, or convert them to `.mp3` yourself (in VLC, use **Media › Convert / Save**).
+
+> Song lengths matter. Jukebox uses them to know when a song has finished and to move on to the next one.
+> If you edit `Playlist.lua` by hand, include `length = <seconds>` for each song.
 
 ### Making songs equally loud
 
@@ -313,15 +307,16 @@ Dungeon bosses that don't start an encounter, and aren't world bosses, are treat
 - **No pause or seeking.** WoW can only start and stop a sound, so **Stop** followed by **Play** starts the song over.
 - **No per-song volume.** Volume is controlled by the channel's slider in WoW's Sound settings.
 - **No fade when starting or stopping by hand.** **Play** starts at full volume and **Stop** fades over half a second. Moving to the next song in a playlist doesn't fade either. The fade settings apply when the music switches between playlists, combat, elite and boss music.
-- **New files need a game restart**, plus a run of `UpdatePlaylist.bat`.
+- **New songs need a game restart**, not just a `/reload`.
 
 ## Troubleshooting
 
 | Problem | Fix |
 | --- | --- |
-| "Playlist is empty" | Put songs in `Sounds\AmbianceMode\` (or `Sounds\DungeonMode\` for the dungeon playlist), run `UpdatePlaylist.bat`, then restart the game. |
+| "Playlist is empty" | Add songs to the Ambient playlist (or Dungeon, for the dungeon playlist) with `AddSongs.bat`, then restart the game. |
+| Songs added by hand don't play | Run `UpdatePlaylist.bat`, then restart the game. |
 | "… isn't in a mode folder and won't play" | Songs directly in `Sounds\` or in another folder are no longer played. Move them to `Sounds\AmbianceMode\`, run `UpdatePlaylist.bat`, then restart the game. |
-| Dungeon playlist doesn't play | Check `Sounds\DungeonMode` has songs, `UpdatePlaylist.bat` was run, and **Playlist** isn't set to Off. `/jb debug on` prints "playlist: ambiance -> dungeon" when it switches. |
+| Dungeon playlist doesn't play | Check the Dungeon playlist has songs (add them with `AddSongs.bat`) and **Playlist** isn't set to Off. `/jb debug on` prints "playlist: ambiance -> dungeon" when it switches. |
 | "Can't play …" | Check the file is still there and that Ambient Sounds (playlists) or Effects (combat, elite and boss songs), and Master, aren't muted or disabled in WoW's Sound settings. |
 | "Tracks stop right after they start" | Usually new files the game hasn't seen yet. Restart the game. Otherwise the sound channel is muted. |
 | Songs don't move on to the next one | The song has no length. Run `UpdatePlaylist.bat` again. |
@@ -330,9 +325,9 @@ Dungeon bosses that don't start an encounter, and aren't world bosses, are treat
 | Nothing plays when I press Play | **Playlist** is set to Off. Choose Ambient or Dungeon. |
 | Music stops and restarts when you click outside the game window | Turn on **Sound in Background** in WoW's audio settings. With it off, the game silences everything when it loses focus, and Jukebox thinks the song has finished. |
 | Playlist is too quiet | Raise the **Ambient Sounds** volume slider in WoW's Sound settings. |
-| No combat music | Check `Sounds\CombatMode` has songs, `UpdatePlaylist.bat` was run, and `/jb combatmode on`. `/jb list` shows the combat songs it found. |
-| No elite music | Check `Sounds\EliteMode` has songs, `UpdatePlaylist.bat` was run, and `/jb elitemode on`. Turn on `/jb debug on`: an "elite engaged" line means Jukebox saw the elite. |
-| No boss music | Check `Sounds\BossMode` has songs, `UpdatePlaylist.bat` was run, and `/jb bossmode on`. Turn on `/jb debug on`: a "boss engaged" line means Jukebox saw the boss. |
+| No combat music | Check the Combat playlist has songs (add them with `AddSongs.bat`) and `/jb combatmode on`. `/jb list` shows the combat songs it found. |
+| No elite music | Check the Elite playlist has songs (add them with `AddSongs.bat`) and `/jb elitemode on`. Turn on `/jb debug on`: an "elite engaged" line means Jukebox saw the elite. |
+| No boss music | Check the Boss playlist has songs (add them with `AddSongs.bat`) and `/jb bossmode on`. Turn on `/jb debug on`: a "boss engaged" line means Jukebox saw the boss. |
 | Ambient sounds stayed silent | Log out and back in; Jukebox restores the saved volume. Or reset the Ambience slider by hand. |
 | Playlist song doesn't come back after combat | Type `/jb debug on`, get into and out of a fight, and look at the grey "Jukebox debug" lines in chat. They show whether the song was still playing and what happened to the volume. Turn them off with `/jb debug off`. |
 
@@ -342,13 +337,13 @@ Dungeon bosses that don't start an encounter, and aren't world bosses, are treat
 | --- | --- |
 | `CorksJukeBox.toc` | Tells WoW about the addon. |
 | `CorksJukeBox.lua` | The addon itself. |
-| `Playlist.lua` | The song list. Written by `UpdatePlaylist.bat`, and can be edited by hand. |
-| `UpdatePlaylist.bat` | Double-click to rebuild `Playlist.lua`. |
-| `UpdatePlaylist.ps1` | The script the `.bat` runs. |
-| `NormalizeSongs.bat` | Double-click to make all songs equally loud (needs ffmpeg). |
-| `NormalizeSongs.ps1` | The script that `.bat` runs. |
+| `Playlist.lua` | The song list. Written for you by `AddSongs.bat`, and can be edited by hand. |
 | `AddSongs.bat` | Double-click to copy songs in from any folder, and keep folders in sync. |
 | `AddSongs.ps1` | The script that `.bat` runs. |
+| `NormalizeSongs.bat` | Double-click to make all songs equally loud (needs ffmpeg). |
+| `NormalizeSongs.ps1` | The script that `.bat` runs. |
+| `UpdatePlaylist.bat` | Double-click to rebuild `Playlist.lua` after changing songs by hand. |
+| `UpdatePlaylist.ps1` | The script that `.bat` runs. `AddSongs` and `NormalizeSongs` use it too. |
 | `Sources.json` | The folders `AddSongs.bat` keeps in sync. |
 | `Normalized.json` | The songs `NormalizeSongs.bat` has already adjusted, so it only adjusts new ones. |
 | `NormalizeSettings.json` | The level `NormalizeSongs.bat` last used (`-Target`, `-CombatBoost`). |
