@@ -227,11 +227,11 @@ function Sync-All {
 
 # ---------------------------------------------------------------- removing everything
 # Deletes every song (and anything else) in the Sounds folder, keeping only the five playlist folders
-# and their placeholder files, and forgets the folders kept in sync and the volume-matching record.
+# and their PUT_SONGS_HERE.txt files, and forgets the folders kept in sync and the volume-matching record.
 # Playlist.lua is rebuilt empty. Your own music folders are not touched.
 function Remove-AllSongs {
     $keepFolders = @($PLAYLISTS.Values | ForEach-Object { Join-Path $sounds $_ })
-    $keepFiles   = @(Join-Path $sounds 'PUT_MP3_AND_WAV_FILES_HERE.txt') + @($keepFolders | ForEach-Object { Join-Path $_ '.gitkeep' })
+    $keepFiles   = @($keepFolders | ForEach-Object { Join-Path $_ 'PUT_SONGS_HERE.txt' })
     $files, $bytes = 0, 0
     if (Test-Path -LiteralPath $sounds) {
         $doomed = @(Get-ChildItem -LiteralPath $sounds -Recurse -File -Force | Where-Object { $keepFiles -notcontains $_.FullName })

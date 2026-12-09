@@ -1,12 +1,11 @@
-# Personal music files (keep only the placeholder files)
+# Personal music files (keep only the PUT_SONGS_HERE.txt files)
 Sounds/**
 !Sounds/*/
-!Sounds/PUT_MP3_AND_WAV_FILES_HERE.txt
-!Sounds/AmbianceMode/.gitkeep
-!Sounds/DungeonMode/.gitkeep
-!Sounds/CombatMode/.gitkeep
-!Sounds/EliteMode/.gitkeep
-!Sounds/BossMode/.gitkeep
+!Sounds/AmbianceMode/PUT_SONGS_HERE.txt
+!Sounds/DungeonMode/PUT_SONGS_HERE.txt
+!Sounds/CombatMode/PUT_SONGS_HERE.txt
+!Sounds/EliteMode/PUT_SONGS_HERE.txt
+!Sounds/BossMode/PUT_SONGS_HERE.txt
 *.mp3
 *.wav
 *.ogg

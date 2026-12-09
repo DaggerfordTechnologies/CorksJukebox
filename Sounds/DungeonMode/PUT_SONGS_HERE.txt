@@ -1,0 +1,10 @@
+CORKS' JUKEBOX - DungeonMode
+
+Put .mp3, .ogg or .wav files here. These songs replace your normal playlist while you're in a dungeon or raid.
+Subfolders are fine.
+
+When you've added songs, double-click UpdatePlaylist.bat in the
+CorksJukeBox folder, then restart the game.
+Or use AddSongs.bat to copy songs in from any folder on your PC.
+
+Leave this folder empty if you don't want this kind of music.

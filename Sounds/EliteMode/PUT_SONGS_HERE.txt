@@ -1,0 +1,10 @@
+CORKS' JUKEBOX - EliteMode
+
+Put .mp3, .ogg or .wav files here. A random song from here plays while an elite is engaged.
+Subfolders are fine.
+
+When you've added songs, double-click UpdatePlaylist.bat in the
+CorksJukeBox folder, then restart the game.
+Or use AddSongs.bat to copy songs in from any folder on your PC.
+
+Leave this folder empty if you don't want this kind of music.

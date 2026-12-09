@@ -1,0 +1,10 @@
+CORKS' JUKEBOX - AmbianceMode
+
+Put .mp3, .ogg or .wav files here. These songs are your normal playlist.
+Subfolders are fine.
+
+When you've added songs, double-click UpdatePlaylist.bat in the
+CorksJukeBox folder, then restart the game.
+Or use AddSongs.bat to copy songs in from any folder on your PC.
+
+Leave this folder empty if you don't want this kind of music.
